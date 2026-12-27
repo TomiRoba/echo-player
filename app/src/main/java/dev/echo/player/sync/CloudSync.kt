@@ -3,6 +3,8 @@ package dev.echo.player.sync
 import dev.echo.player.data.Library
 import dev.echo.player.data.LibraryDoc
 import dev.echo.player.data.merge
+import dev.echo.player.data.withLocalOf
+import dev.echo.player.data.withoutLocal
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -213,13 +215,16 @@ class CloudSync(
             val stored = authorized { api.fetchLibrary(it) }
             val mine = library.snapshot()
             val keepSince = clock() - LibraryDoc.REMOVALS_KEPT_MS
-            val merged = if (stored == null) mine else merge(mine, stored.doc, keepSince)
+            // Files that are only on this device stay here: the account hears nothing of them.
+            val shared = mine.withoutLocal()
+            val merged = if (stored == null) shared else merge(shared, stored.doc, keepSince)
+            val here = merged.withLocalOf(mine)
             // The listener changed something meanwhile: merge again with that.
-            if (!library.adopt(merged, basedOn = mine)) return@repeat
+            if (!library.adopt(here, basedOn = mine)) return@repeat
             if (stored == null || merged != stored.doc) {
                 authorized { api.saveLibrary(it, merged, stored?.version ?: 0) } ?: return@repeat // another device saved first
             }
-            agreed = merged
+            agreed = here
             return
         }
         throw IllegalStateException("The library kept changing during sync")

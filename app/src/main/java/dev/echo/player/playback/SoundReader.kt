@@ -20,6 +20,8 @@ import dev.echo.player.EchoApp
 import dev.echo.player.Journal
 import dev.echo.player.data.MonoSound
 import dev.echo.player.data.OkHttpDownloader
+import dev.echo.player.data.LocalTracks
+import dev.echo.player.data.LoudnessMeter
 import dev.echo.player.data.SongPrint
 import dev.echo.player.data.Track
 import dev.echo.player.data.YouTube
@@ -45,7 +47,7 @@ class SoundReader(private val app: EchoApp) {
      */
     fun ready(track: Track) {
         if (track.durationSec > SongPrint.MAX_SEC) throw IOException("Too long to compare")
-        if (saved(track.id) == null && metered()) throw IOException("Metered network")
+        if (!LocalTracks.isLocal(track.id) && saved(track.id) == null && metered()) throw IOException("Metered network")
     }
 
     /** The print of [track], null if it can't be read. [check] may throw to stop it. */
@@ -56,7 +58,10 @@ class SoundReader(private val app: EchoApp) {
         try {
             cached = saved(track.id)
             val builder = SongPrint.Builder()
-            val whole = if (cached != null) {
+            val whole = if (LocalTracks.isLocal(track.id)) {
+                val uri = app.localMusic.uri(track.id) ?: return null
+                decode({ it.setDataSource(app, uri, null) }, check, builder::add)
+            } else if (cached != null) {
                 val source = cached
                 decode({ it.setDataSource(source) }, check, builder::add) && !source.failed
             } else {
@@ -75,6 +80,32 @@ class SoundReader(private val app: EchoApp) {
         } finally {
             runCatching { cached?.close() }
             file?.delete()
+        }
+    }
+
+    /** How loud [track] is (see LoudnessMeter), from what the phone has of it; null if it doesn't have it all. */
+    fun loudness(track: Track, check: () -> Unit): Float? {
+        if (track.durationSec > SongPrint.MAX_SEC) return null
+        var cached: CachedSound? = null
+        return try {
+            val meter = LoudnessMeter(SongPrint.RATE)
+            val into = { samples: FloatArray, n: Int -> meter.add(samples, n); true }
+            val whole = if (LocalTracks.isLocal(track.id)) {
+                val uri = app.localMusic.uri(track.id) ?: return null
+                decode({ it.setDataSource(app, uri, null) }, check, into)
+            } else {
+                val source = saved(track.id) ?: return null
+                cached = source
+                decode({ it.setDataSource(source) }, check, into) && !source.failed
+            }
+            if (whole) meter.loudness() else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Journal.log("громкость: ${track.id} не измерена: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        } finally {
+            runCatching { cached?.close() }
         }
     }
 

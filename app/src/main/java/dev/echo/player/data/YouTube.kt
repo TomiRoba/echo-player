@@ -1,5 +1,6 @@
 package dev.echo.player.data
 
+import com.grack.nanojson.JsonObject
 import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.NewPipe
@@ -108,6 +109,9 @@ object YouTube {
         }
         return searchVideos(query)
     }
+
+    /** Videos for the clips on an artist's page; [query] is the artist, or the artist and a song. */
+    fun clips(query: String): List<Track> = searchWith("$query official video", YoutubeSearchQueryHandlerFactory.VIDEOS).tracks
 
     private fun searchVideos(query: String): SearchPage = try {
         searchWith(query, YoutubeSearchQueryHandlerFactory.VIDEOS)
@@ -353,16 +357,17 @@ object YouTube {
         if (status != null && !status.equals("ok", ignoreCase = true)) return null
         if (response.getObject("videoDetails").getString("videoId") != id) return null
         val adaptive = response.getObject("streamingData").getArray("adaptiveFormats")
-        val list = (0 until adaptive.size).map { adaptive.getObject(it) }
+        val audio = (0 until adaptive.size).map { adaptive.getObject(it) }
             .filter { it.getString("mimeType", "").startsWith("audio/") && it.has("url") }
             // Dubbed tracks of the same video: only the original voice, like the full lookup.
             .filter { !it.has("audioTrack") || it.getObject("audioTrack").getBoolean("audioIsDefault", false) }
             // The same stream with its loud and quiet parts evened out: the plain one sounds as made.
             .filter { !it.getBoolean("isDrc", false) }
-            .map {
-                val rate = if (it.getInt("averageBitrate") > 0) it.getInt("averageBitrate") else it.getInt("bitrate")
-                AudioFormat(it.getInt("itag"), rate, it.getString("url"))
-            }
+        tellLoudness(id, audio)
+        val list = audio.map {
+            val rate = if (it.getInt("averageBitrate") > 0) it.getInt("averageBitrate") else it.getInt("bitrate")
+            AudioFormat(it.getInt("itag"), rate, it.getString("url"))
+        }
         if (list.isEmpty()) return null
         return Formats(list, expiry(list)) { link ->
             YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(id, link) + "&cpn=$cpn"
@@ -378,6 +383,18 @@ object YouTube {
             .map { AudioFormat(it.itag, if (it.averageBitrate > 0) it.averageBitrate else it.bitrate, it.content) }
         if (list.isEmpty()) throw ExtractionException("У трека нет аудиопотока")
         return Formats(list, expiry(list)) { it }
+    }
+
+    /**
+     * Told how loud a track is as its stream is looked up (see [LoudnessLevel]), on the thread that
+     * did it: YouTube says it along with the link.
+     */
+    @Volatile
+    var onLoudness: (id: String, loudness: Float) -> Unit = { _, _ -> }
+
+    private fun tellLoudness(id: String, formats: List<JsonObject>) {
+        val said = formats.firstOrNull { it.has("loudnessDb") } ?: return
+        runCatching { onLoudness(id, said.getDouble("loudnessDb").toFloat()) }
     }
 
     fun invalidate(id: String) {

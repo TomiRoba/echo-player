@@ -230,6 +230,22 @@ abstract class Strings {
     abstract val autoUpdatesHint: String
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    abstract val evenLoudness: String
+    abstract val evenLoudnessHint: String
+    abstract val showMore: String
+    abstract val showLess: String
+    abstract val artistYours: String
+    abstract val artistSimilar: String
+    abstract val artistClips: String
+    abstract val artistClipsHint: String
+    abstract val artistAbout: String
+    abstract val deviceMusic: String
+    abstract val deviceMusicHint: String
+    abstract val deviceMusicFind: String
+    abstract val deviceMusicNone: String
+    abstract val deviceMusicDenied: String
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     abstract val playerStyle: String
     abstract val playerStyleHint: String

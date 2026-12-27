@@ -219,6 +219,22 @@ object DeStrings : Strings() {
     override val autoUpdatesHint = "Echo fragt ab und zu bei GitHub nach einer neuen Version. Sonst wird nichts gesendet"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "Gleiche Lautstärke"
+    override val evenLoudnessHint = "Laute Titel werden an ruhige angeglichen, ohne plötzliche Sprünge"
+    override val showMore = "Mehr"
+    override val showLess = "Weniger"
+    override val artistYours = "Deine Titel in Echo"
+    override val artistSimilar = "Ähnliche Künstler"
+    override val artistClips = "Musikvideos"
+    override val artistClipsHint = "Öffnen sich auf YouTube"
+    override val artistAbout = "Über"
+    override val deviceMusic = "Auf diesem Handy"
+    override val deviceMusicHint = "Echo zeigt hier die Musikdateien dieses Handys. Sie werden nirgendwohin gesendet"
+    override val deviceMusicFind = "Musik suchen"
+    override val deviceMusicNone = "Keine Musikdateien auf diesem Handy"
+    override val deviceMusicDenied = "Der Zugriff auf Musik ist aus. Aktiviere ihn in den Handy-Einstellungen"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "Player-Ansicht"
     override val playerStyleHint = "So sieht der Player im Vollbild aus"

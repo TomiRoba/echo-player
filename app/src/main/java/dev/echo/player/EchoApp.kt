@@ -12,6 +12,10 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import dev.echo.player.data.Artists
 import dev.echo.player.data.Catalog
 import dev.echo.player.data.Library
+import dev.echo.player.data.ArtistMores
+import dev.echo.player.data.LoudnessStore
+import dev.echo.player.data.MixesOfAnyTrack
+import dev.echo.player.playback.LocalMusic
 import dev.echo.player.data.MatchCache
 import dev.echo.player.data.MixStore
 import dev.echo.player.data.OkHttpDownloader
@@ -33,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
@@ -79,11 +84,19 @@ class EchoApp : Application() {
         }
     }
 
+    /** How loud each track is, so a loud one doesn't jump out after a calm one. */
+    val loudness by lazy { LoudnessStore(File(filesDir, "loudness.txt")) }
+    /** The "even loudness" setting, for the player to follow at once. */
+    val evenLoudness by lazy { MutableStateFlow(Settings.evenLoudness(this)) }
+
     val library by lazy { Library(File(filesDir, "library.json")) }
-    val wave by lazy { Wave(library) }
+    /** The music files on this phone, once the listener lets Echo see them. */
+    val localMusic by lazy { LocalMusic(this, appScope) }
+    private val likeAny by lazy { MixesOfAnyTrack({ localMusic.track(it) }) }
+    val wave by lazy { Wave(library, mix = likeAny) }
 
     /** "Your mixes": five mixes a day of what is listened to, remade at each start and every hour. */
-    val mixes by lazy { MixStore(File(filesDir, "mixes.json"), library) }
+    val mixes by lazy { MixStore(File(filesDir, "mixes.json"), library, fetch = { likeAny(it) }) }
 
     /** Stops the music by itself; here, so it goes on counting with the screen closed. */
     val sleep by lazy { SleepTimer(MainScope(), clock = SystemClock::elapsedRealtime) }
@@ -96,6 +109,7 @@ class EchoApp : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Artist and album pages: lists from Deezer's open catalog, the music found on YouTube. */
+    val artistMores by lazy { ArtistMores(http, YouTube::clips) }
     val artists by lazy {
         Artists(appScope, Catalog(http), search = { YouTube.search(it).tracks }, known = MatchCache(File(cacheDir, "matches.json")))
     }
@@ -140,6 +154,7 @@ class EchoApp : Application() {
         ExitReport.install(this)
         Updates.init(this, http)
         YouTube.init(OkHttpDownloader(http))
+        YouTube.onLoudness = { id, db -> loudness.put(id, db) }
         // Where YouTube Music isn't available, an earlier launch learned it: no empty answer to wait for.
         if (Settings.musicUnavailable(this)) YouTube.skipMusic()
         YouTube.onMusicUnavailable = { Settings.setMusicUnavailable(this) }
@@ -148,7 +163,10 @@ class EchoApp : Application() {
         appScope.launch { cloud.start() }
         // The mixes are started now, not when the home screen first asks: by the time it shows,
         // the fresh ones are often already there. Off the main thread, since it reads the library.
-        appScope.launch { mixes.ensure() }
+        appScope.launch {
+            localMusic.refresh()
+            mixes.ensure()
+        }
         // What the first search or track would otherwise wait for, asked while the screen opens.
         appScope.launch(Dispatchers.IO) { YouTube.warmUp() }
     }

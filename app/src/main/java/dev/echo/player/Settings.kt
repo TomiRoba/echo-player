@@ -103,6 +103,14 @@ object Settings {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("crossfade", seconds).apply()
     }
 
+    /** Loud tracks turned down to match calm ones (see data/Loudness.kt); on until turned off. */
+    fun evenLoudness(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("evenLoudness", true)
+
+    fun setEvenLoudness(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("evenLoudness", on).apply()
+    }
+
     /** Echo looks for a new version on GitHub by itself (see Updates.kt); on until turned off. */
     fun autoUpdates(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("autoUpdates", true)

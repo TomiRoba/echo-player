@@ -219,6 +219,22 @@ object KoStrings : Strings() {
     override val autoUpdatesHint = "Echo는 가끔 GitHub에 새 버전을 확인해요. 그 외에는 아무것도 보내지 않아요"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "균일한 음량"
+    override val evenLoudnessHint = "큰 곡을 조용한 곡에 맞춰 낮춰 갑자기 커지지 않습니다"
+    override val showMore = "더 보기"
+    override val showLess = "접기"
+    override val artistYours = "Echo에 있는 내 곡"
+    override val artistSimilar = "비슷한 아티스트"
+    override val artistClips = "뮤직비디오"
+    override val artistClipsHint = "YouTube에서 열립니다"
+    override val artistAbout = "아티스트 소개"
+    override val deviceMusic = "이 휴대폰의 음악"
+    override val deviceMusicHint = "이 휴대폰의 음악 파일을 여기에 표시합니다. 어디로도 전송되지 않습니다"
+    override val deviceMusicFind = "음악 찾기"
+    override val deviceMusicNone = "이 휴대폰에 음악 파일이 없습니다"
+    override val deviceMusicDenied = "음악 접근 권한이 꺼져 있습니다. 휴대폰 설정에서 켜 주세요"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "플레이어 모양"
     override val playerStyleHint = "전체 화면 플레이어의 모습"

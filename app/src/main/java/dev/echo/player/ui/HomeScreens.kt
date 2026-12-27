@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import dev.echo.player.data.MixStore
 import dev.echo.player.data.PlayStat
 import dev.echo.player.data.Playlist
+import dev.echo.player.data.LocalTracks
 import dev.echo.player.data.Track
 import dev.echo.player.playback.DownloadEntry
 
@@ -484,6 +485,9 @@ fun CollectionScreen(
     /** The open playlist, kept by the caller so a finished import can open its playlist. */
     openId: String?,
     onOpenChange: (String?) -> Unit,
+    /** Music files on this phone; null until Echo may look for them. */
+    files: List<Track>? = null,
+    onLookForFiles: () -> Unit = {},
 ) {
     val open = playlists.firstOrNull { it.id == openId }
 
@@ -529,6 +533,8 @@ fun CollectionScreen(
                 onPlay = onPlay,
                 onDownloadAll = onDownloadAll,
                 onMoveFavorite = onMoveFavorite,
+                files = files,
+                onLookForFiles = onLookForFiles,
             )
         }
     }
@@ -546,9 +552,10 @@ private fun MineOverview(
     onPlay: (List<Track>, Int, Boolean) -> Unit,
     onDownloadAll: (List<Track>) -> Unit,
     onMoveFavorite: (Int, Int) -> Unit,
+    files: List<Track>?,
+    onLookForFiles: () -> Unit,
 ) {
     val favoriteIds = remember(favorites) { favorites.map { it.id }.toSet() }
-    val downloaded = remember(downloads) { downloads.values.map { it.track } }
 
     Column(Modifier.fillMaxSize()) {
         LargeTitle(S.navMine)
@@ -599,22 +606,21 @@ private fun MineOverview(
                     }
                 }
 
+                2 -> SavedSection(player, favoriteIds, downloads, files, actions, onPlay, onLookForFiles)
+
                 else -> {
                     // Favorites can be put in order by hand: hold a row and drag it.
                     val list = androidx.compose.foundation.lazy.rememberLazyListState()
                     val (order, reorder, reorderable) = rememberTrackOrder(
-                        tracks = if (t == 1) favorites else downloaded,
+                        tracks = favorites,
                         list = list,
-                        enabled = t == 1,
+                        enabled = true,
                         onMove = onMoveFavorite,
                     )
                     val tracks = order
-                    val playable = if (t == 1) order else downloads.values.filter { it.completed }.map { it.track }
+                    val playable = order
                     if (tracks.isEmpty()) {
-                        EmptyNote(
-                            if (t == 1) S.favoritesHint
-                            else S.downloadsHint,
-                        )
+                        EmptyNote(S.favoritesHint)
                     } else {
                         LazyColumn(
                             Modifier.fillMaxSize().then(reorderable),
@@ -628,7 +634,7 @@ private fun MineOverview(
                                 ) {
                                     CapsuleButton(S.listen, AppIcons.Play, primary = true, enabled = playable.isNotEmpty()) { onPlay(playable, 0, false) }
                                     CapsuleButton(S.shuffle, AppIcons.Shuffle, primary = false, enabled = playable.isNotEmpty()) { onPlay(playable, 0, true) }
-                                    if (t == 1 && favorites.any { downloads[it.id]?.completed != true }) {
+                                    if (favorites.any { !LocalTracks.isLocal(it.id) && downloads[it.id]?.completed != true }) {
                                         Box(
                                             Modifier
                                                 .size(44.dp)
@@ -657,6 +663,121 @@ private fun MineOverview(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * What plays without the internet: tracks downloaded in Echo, then the music files that were on the
+ * phone already. Any of them can go to favorites or a playlist from its menu.
+ */
+@Composable
+private fun SavedSection(
+    player: PlayerUiState,
+    favoriteIds: Set<String>,
+    downloads: Map<String, DownloadEntry>,
+    files: List<Track>?,
+    actions: TrackActions,
+    onPlay: (List<Track>, Int, Boolean) -> Unit,
+    onLookForFiles: () -> Unit,
+) {
+    val downloaded = remember(downloads) { downloads.values.map { it.track } }
+    // One queue of everything here: after the last download come the files.
+    val playable = remember(downloads, files) { downloads.values.filter { it.completed }.map { it.track } + files.orEmpty() }
+    val play = { track: Track ->
+        val index = playable.indexOfFirst { it.id == track.id }
+        if (index >= 0) onPlay(playable, index, false) else onPlay(listOf(track), 0, false)
+    }
+    // Files may have come or gone while Echo was away; asked again each time this opens.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        onLookForFiles()
+        onPauseOrDispose { }
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = LocalBottomInset.current + 16.dp),
+    ) {
+        if (playable.isNotEmpty()) item(key = "actions") {
+            Row(
+                Modifier.padding(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CapsuleButton(S.listen, AppIcons.Play, primary = true) { onPlay(playable, 0, false) }
+                CapsuleButton(S.shuffle, AppIcons.Shuffle, primary = false) { onPlay(playable, 0, true) }
+            }
+        }
+        if (downloaded.isEmpty()) item(key = "hint") {
+            Text(
+                S.downloadsHint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Ink.TextMuted,
+                modifier = Modifier.padding(horizontal = ScreenPadding, vertical = 12.dp),
+            )
+        }
+        items(downloaded, key = { it.id }) { track ->
+            TrackRow(
+                track = track,
+                current = track.id == player.current?.mediaId,
+                playing = player.isPlaying,
+                favorite = track.id in favoriteIds,
+                download = downloads[track.id],
+                actions = actions,
+                onClick = { play(track) },
+            )
+        }
+        item(key = "files") { FilesHeader(files, onLookForFiles) }
+        items(files.orEmpty(), key = { it.id }) { track ->
+            TrackRow(
+                track = track,
+                current = track.id == player.current?.mediaId,
+                playing = player.isPlaying,
+                favorite = track.id in favoriteIds,
+                download = null,
+                actions = actions,
+                onClick = { play(track) },
+            )
+        }
+    }
+}
+
+/** "On this phone", and until Echo may look: what it is for and the button that asks. */
+@Composable
+private fun FilesHeader(files: List<Track>?, onLookForFiles: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var denied by remember { mutableStateOf(false) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { yes ->
+        denied = !yes
+        if (yes) onLookForFiles()
+    }
+    Column(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = ScreenPadding, top = 20.dp, bottom = 8.dp)) {
+        Text(S.deviceMusic, style = MaterialTheme.typography.titleMedium, color = Ink.Text)
+        val note = when {
+            files == null && denied -> S.deviceMusicDenied
+            files == null -> S.deviceMusicHint
+            files.isEmpty() -> S.deviceMusicNone
+            else -> null
+        }
+        if (note != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(note, style = MaterialTheme.typography.bodyMedium, color = Ink.TextMuted)
+        }
+        if (files == null) {
+            Spacer(Modifier.height(12.dp))
+            CapsuleButton(if (denied) S.settings else S.deviceMusicFind, AppIcons.Note, primary = false) {
+                // Refused for good, Android no longer asks: only its own settings can turn it on.
+                if (denied) runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.fromParts("package", context.packageName, null),
+                        ),
+                    )
+                } else {
+                    ask.launch(dev.echo.player.playback.LocalMusic.PERMISSION)
                 }
             }
         }

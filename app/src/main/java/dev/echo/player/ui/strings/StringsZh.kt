@@ -219,6 +219,22 @@ object ZhStrings : Strings() {
     override val autoUpdatesHint = "Echo 会不时向 GitHub 查询新版本。不会发送其他任何内容"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "统一响度"
+    override val evenLoudnessHint = "将较响的歌曲降到与安静歌曲相近，避免音量突变"
+    override val showMore = "更多"
+    override val showLess = "收起"
+    override val artistYours = "你在 Echo 中的歌曲"
+    override val artistSimilar = "相似艺人"
+    override val artistClips = "MV"
+    override val artistClipsHint = "将在 YouTube 打开"
+    override val artistAbout = "关于艺人"
+    override val deviceMusic = "本机音乐"
+    override val deviceMusicHint = "Echo 可在此显示这部手机上的音乐文件。文件不会发送到任何地方"
+    override val deviceMusicFind = "查找音乐"
+    override val deviceMusicNone = "这部手机上没有音乐文件"
+    override val deviceMusicDenied = "音乐访问权限已关闭，请在手机设置中开启"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "播放器外观"
     override val playerStyleHint = "全屏播放器的样子"

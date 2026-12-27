@@ -219,6 +219,22 @@ object ItStrings : Strings() {
     override val autoUpdatesHint = "Echo ogni tanto chiede a GitHub se c’è una nuova versione. Non viene inviato altro"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "Volume uniforme"
+    override val evenLoudnessHint = "I brani forti si abbassano al livello di quelli tranquilli, senza sbalzi"
+    override val showMore = "Altro"
+    override val showLess = "Meno"
+    override val artistYours = "I tuoi brani in Echo"
+    override val artistSimilar = "Artisti simili"
+    override val artistClips = "Videoclip"
+    override val artistClipsHint = "Si aprono su YouTube"
+    override val artistAbout = "Informazioni"
+    override val deviceMusic = "Su questo telefono"
+    override val deviceMusicHint = "Echo può mostrare qui i file musicali di questo telefono. Non vengono inviati da nessuna parte"
+    override val deviceMusicFind = "Cerca musica"
+    override val deviceMusicNone = "Nessun file musicale su questo telefono"
+    override val deviceMusicDenied = "L’accesso alla musica è disattivato. Attivalo nelle impostazioni del telefono"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "Aspetto del player"
     override val playerStyleHint = "Come appare il player a schermo intero"

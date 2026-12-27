@@ -16,6 +16,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import dev.echo.player.data.LoudnessLevel
 import dev.echo.player.EchoApp
 import dev.echo.player.Journal
 import dev.echo.player.EchoActivity
@@ -27,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /** Owns the player. Runs in the foreground while music plays, so it keeps going with the screen off. */
@@ -78,7 +80,7 @@ class PlaybackService : MediaSessionService() {
                         ?.also { levels = it }
             }
             val built = ExoPlayer.Builder(this, renderers)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(offlineFirst))
+                .setMediaSourceFactory(DefaultMediaSourceFactory(LocalOrOnline.Factory(this, app.localMusic, offlineFirst)))
                 // Sound starts after 1 s is loaded, not 2.5 s, and after a stall after 2.5 s, not 5:
                 // on a slow connection those are whole seconds of silence. Up to 4 minutes is
                 // kept ahead (time, not bytes, decides), so a bad patch of signal is ridden out.
@@ -107,7 +109,12 @@ class PlaybackService : MediaSessionService() {
         val wave = WaveExtender(app)
         prefetch = Prefetch(app, scope) { active }
         heard = HeardMeter(SystemClock::elapsedRealtime) { track, ms -> app.library.recordHeard(track, ms) }
-        val listeners = listOf(JournalListener, RecoveryListener { active }, taste, wave, prefetch, SleepListener(app, taste), HeardListener(scope, { active }, heard))
+        val listeners = listOf(
+            JournalListener, RecoveryListener { active }, taste, wave, prefetch, SleepListener(app, taste),
+            HeardListener(scope, { active }, heard),
+            // What YouTube said nothing of (tracks downloaded by an older Echo, music files) is measured.
+            LoudnessKeeper(app, scope) { active },
+        )
         listeners.forEach(player::addListener)
 
         crossfader = Crossfader(
@@ -131,7 +138,9 @@ class PlaybackService : MediaSessionService() {
                 prefetch.update()
             },
             heardToEnd = { item -> taste.count(Media.track(item), completed = true, skipped = false) },
+            loudnessGain = { id -> if (app.evenLoudness.value) LoudnessLevel.gain(app.loudness.of(id)) else 1f },
         )
+        scope.launch { merge(app.evenLoudness, app.loudness.changes).collect { crossfader.loudnessChanged() } }
 
         app.sleep.music = object : SleepTimer.Music {
             override val playing: Boolean

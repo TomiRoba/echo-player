@@ -232,6 +232,22 @@ object RuStrings : Strings() {
     override val autoUpdatesHint = "Echo иногда спрашивает GitHub о новой версии. Больше ничего не отправляется"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "Одинаковая громкость"
+    override val evenLoudnessHint = "Громкие песни приглушаются до уровня спокойных, без резких скачков"
+    override val showMore = "Ещё"
+    override val showLess = "Свернуть"
+    override val artistYours = "У тебя в Echo"
+    override val artistSimilar = "Похожие исполнители"
+    override val artistClips = "Клипы"
+    override val artistClipsHint = "Открываются на YouTube"
+    override val artistAbout = "Об исполнителе"
+    override val deviceMusic = "С телефона"
+    override val deviceMusicHint = "Echo покажет здесь музыкальные файлы с этого телефона. Они никуда не отправляются"
+    override val deviceMusicFind = "Найти музыку"
+    override val deviceMusicNone = "Музыкальных файлов на телефоне не нашлось"
+    override val deviceMusicDenied = "Доступ к музыке закрыт. Открой его в настройках телефона"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "Вид плеера"
     override val playerStyleHint = "Как выглядит плеер на весь экран"

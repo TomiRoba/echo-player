@@ -1,5 +1,17 @@
 package dev.echo.player.ui
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import dev.echo.player.data.ArtistAbout
+import dev.echo.player.data.ArtistMore
+import dev.echo.player.data.ArtistMores
+import dev.echo.player.data.SimilarArtist
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,7 +85,7 @@ data class SongContext(
 /** An artist: their photo melting into the page, the songs most listened to, albums and singles. */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun ArtistScreen(name: String, songs: SongContext, onBack: () -> Unit, onAlbum: (CatalogAlbum, artist: String) -> Unit) {
+fun ArtistScreen(name: String, songs: SongContext, onBack: () -> Unit, onAlbum: (CatalogAlbum, artist: String) -> Unit, onArtist: (String) -> Unit) {
     val vm = songs.vm
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(name, attempt) { vm.loadArtist(name) }
@@ -82,6 +94,17 @@ fun ArtistScreen(name: String, songs: SongContext, onBack: () -> Unit, onAlbum: 
     val wanted by vm.wanted.collectAsStateWithLifecycle()
     val page = pages[Artists.key(name)] ?: ArtistPage(name)
     val (singles, albums) = remember(page.albums) { page.albums.partition { it.single } }
+    // After the songs, which matter more and are asked of the same places.
+    if (!page.searching) LaunchedEffect(page.name, page.id, Lang.current, attempt) { vm.loadMore(page.name, page.id, page.popular.map { it.song.title }) }
+    val mores by vm.more.collectAsStateWithLifecycle()
+    val more = mores[ArtistMores.key(page.name, Lang.current.code)] ?: ArtistMore()
+    val yours by remember(page.name) { vm.yours(page.name) }.collectAsStateWithLifecycle(emptyList())
+    var allYours by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val open = { url: String ->
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        Unit
+    }
     // A popular song YouTube doesn't have is left out, like on the desktop.
     val popular = remember(page.popular, matches) { page.popular.filterNot { isMissing(it.song, matches) } }
 
@@ -97,8 +120,35 @@ fun ArtistScreen(name: String, songs: SongContext, onBack: () -> Unit, onAlbum: 
         }
         if (page.searching) item(key = "searching") { Searching() }
         page.trouble?.let { item(key = "trouble") { Trouble(it, S.artistNotFound) { attempt++ } } }
+        if (yours.isNotEmpty()) {
+            item(key = "yours") { SectionTitle(S.artistYours) }
+            items(if (allYours) yours else yours.take(YOURS_SHOWN), key = { "yours|" + it.id }) { track ->
+                TrackRow(
+                    track = track,
+                    current = track.id == songs.playingId,
+                    playing = songs.playing,
+                    favorite = track.id in songs.favoriteIds,
+                    download = songs.downloads[track.id],
+                    actions = songs.actions,
+                    onClick = { songs.player.playAll(yours, yours.indexOfFirst { it.id == track.id }.coerceAtLeast(0), false) },
+                )
+            }
+            if (yours.size > YOURS_SHOWN) item(key = "yours-more") {
+                TextLink(if (allYours) S.showLess else S.showMore, Modifier.padding(horizontal = ScreenPadding)) { allYours = !allYours }
+            }
+        }
         if (albums.isNotEmpty()) item(key = "albums") { AlbumShelf(S.artistAlbums, albums) { onAlbum(it, page.name) } }
         if (singles.isNotEmpty()) item(key = "singles") { AlbumShelf(S.artistSingles, singles) { onAlbum(it, page.name) } }
+        more.clips?.takeIf { it.isNotEmpty() }?.let { clips ->
+            item(key = "clips") {
+                ClipShelf(clips) {
+                    songs.player.pause()
+                    open("https://www.youtube.com/watch?v=${it.id}")
+                }
+            }
+        }
+        more.similar?.takeIf { it.isNotEmpty() }?.let { item(key = "similar") { SimilarShelf(it, onArtist) } }
+        more.about?.let { item(key = "about") { About(it, open) } }
     }
 }
 
@@ -282,6 +332,87 @@ private fun ArtistHeader(page: ArtistPage, playable: Boolean, onBack: () -> Unit
             )
             Spacer(Modifier.height(16.dp))
             PlayButtons(playable, onPlay)
+        }
+    }
+}
+
+private const val YOURS_SHOWN = 5
+
+@Composable
+private fun TextLink(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.tappable(onClick = onClick).heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Ink.Text)
+    }
+}
+
+@Composable
+private fun ClipShelf(clips: List<Track>, onClip: (Track) -> Unit) {
+    Column {
+        SectionTitle(S.artistClips)
+        Text(
+            S.artistClipsHint,
+            Modifier.padding(start = ScreenPadding, end = ScreenPadding, bottom = 12.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = Ink.TextSecondary,
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = ScreenPadding),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(clips, key = { it.id }) { clip ->
+                Column(Modifier.width(232.dp).tappable { onClip(clip) }) {
+                    AsyncImage(
+                        model = clip.thumbnail,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        colorFilter = Grayscale,
+                        modifier = Modifier.width(232.dp).height(130.dp).clip(RoundedCornerShape(12.dp)).background(Ink.Surface),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(clip.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Ink.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimilarShelf(similar: List<SimilarArtist>, onArtist: (String) -> Unit) {
+    Column {
+        SectionTitle(S.artistSimilar)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = ScreenPadding),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(similar, key = { it.name }) { artist ->
+                Column(Modifier.width(104.dp).tappable { onArtist(artist.name) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Artwork(artist.picture, 104.dp, corner = 52.dp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(artist.name, style = MaterialTheme.typography.bodyMedium, color = Ink.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun About(about: ArtistAbout, onOpen: (String) -> Unit) {
+    var open by rememberSaveable(about.url) { mutableStateOf(false) }
+    var long by remember(about) { mutableStateOf(false) }
+    Column {
+        SectionTitle(S.artistAbout)
+        Text(
+            about.text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Ink.TextSecondary,
+            maxLines = if (open) Int.MAX_VALUE else 5,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!open) long = it.hasVisualOverflow },
+            modifier = Modifier.padding(horizontal = ScreenPadding),
+        )
+        Row(Modifier.padding(horizontal = ScreenPadding), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            if (long || open) TextLink(if (open) S.showLess else S.showMore) { open = !open }
+            TextLink("Wikipedia") { onOpen(about.url) }
         }
     }
 }

@@ -138,6 +138,8 @@ data class ArtistPage(
     val trouble: PageTrouble? = null,
     /** Everything was answered; until then opening the page again asks again. */
     val complete: Boolean = false,
+    /** The artist's number in the catalog, once it's known who they are. */
+    val id: Long? = null,
 )
 
 /** An album's songs as the catalog lists them. */
@@ -232,7 +234,7 @@ class Artists(
             val songs = byName(name, failed)
             set { copy(popular = songs.ifEmpty { popular }) }
         } else {
-            set { copy(name = artist.name, picture = artist.picture) }
+            set { copy(name = artist.name, picture = artist.picture, id = artist.id) }
             coroutineScope {
                 launch {
                     val albums = ask(failed) { catalog.albums(artist) } ?: return@launch

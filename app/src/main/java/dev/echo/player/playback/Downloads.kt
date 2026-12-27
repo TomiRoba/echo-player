@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Scheduler
 import dev.echo.player.EchoApp
 import dev.echo.player.R
+import dev.echo.player.data.LocalTracks
 import dev.echo.player.data.Track
 import dev.echo.player.data.toJson
 import dev.echo.player.data.toTrack
@@ -73,6 +74,8 @@ class Downloads(private val app: EchoApp, upstream: DataSource.Factory) {
     }
 
     fun download(track: Track) {
+        // A file of this phone is here already.
+        if (LocalTracks.isLocal(track.id)) return
         val request = DownloadRequest.Builder(track.id, Media.uriFor(track.id, best = true))
             .setCustomCacheKey(track.id)
             .setData(track.toJson().toString().toByteArray())

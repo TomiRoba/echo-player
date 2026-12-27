@@ -232,6 +232,22 @@ object UkStrings : Strings() {
     override val autoUpdatesHint = "Echo іноді питає GitHub про нову версію. Більше нічого не надсилається"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "Однакова гучність"
+    override val evenLoudnessHint = "Гучні пісні стишуються до рівня спокійних, без різких стрибків"
+    override val showMore = "Ще"
+    override val showLess = "Згорнути"
+    override val artistYours = "У тебе в Echo"
+    override val artistSimilar = "Схожі виконавці"
+    override val artistClips = "Кліпи"
+    override val artistClipsHint = "Відкриваються на YouTube"
+    override val artistAbout = "Про виконавця"
+    override val deviceMusic = "З телефону"
+    override val deviceMusicHint = "Echo покаже тут музичні файли з цього телефону. Вони нікуди не надсилаються"
+    override val deviceMusicFind = "Знайти музику"
+    override val deviceMusicNone = "Музичних файлів на телефоні не знайдено"
+    override val deviceMusicDenied = "Доступ до музики закрито. Відкрий його в налаштуваннях телефону"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "Вигляд плеєра"
     override val playerStyleHint = "Як виглядає плеєр на весь екран"

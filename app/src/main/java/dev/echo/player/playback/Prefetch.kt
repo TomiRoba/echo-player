@@ -8,6 +8,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
 import dev.echo.player.EchoApp
 import dev.echo.player.Journal
+import dev.echo.player.data.LocalTracks
 import dev.echo.player.data.YouTube
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -85,7 +86,8 @@ class Prefetch(
         }
     }
 
-    private fun downloaded(id: String): Boolean = app.downloads.entries.value[id]?.completed == true
+    /** Already on the phone, as a download or a file of its own. */
+    private fun downloaded(id: String): Boolean = LocalTracks.isLocal(id) || app.downloads.entries.value[id]?.completed == true
 
     /** The current track has loaded far enough ahead (or entirely) that the network is free. */
     private fun buffered(p: Player): Boolean {

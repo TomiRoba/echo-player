@@ -3,6 +3,7 @@ package dev.echo.player.playback
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import dev.echo.player.data.LocalTracks
 import dev.echo.player.data.Track
 
 /** Converts tracks to queue items. Queue URIs are resolved to real stream URLs only at load time. */
@@ -40,9 +41,14 @@ object Media {
         .build()
 
     fun videoId(uri: Uri): String? =
-        if (uri.scheme == SCHEME) uri.lastPathSegment else null
+        if (uri.scheme == SCHEME && uri.host == "yt") uri.lastPathSegment else null
+
+    /** The id of a file on this phone, for `echo://file/<id>`. */
+    fun fileId(uri: Uri): String? =
+        if (uri.scheme == SCHEME && uri.host == "file") uri.lastPathSegment else null
 
     /** [best]: for downloads, kept for good, so the best stream whatever the connection. */
     fun uriFor(id: String, best: Boolean = false): Uri =
-        Uri.parse("$SCHEME://yt/$id" + if (best) "?${AudioQuality.BEST_PARAM}=1" else "")
+        if (LocalTracks.isLocal(id)) Uri.parse("$SCHEME://file/$id")
+        else Uri.parse("$SCHEME://yt/$id" + if (best) "?${AudioQuality.BEST_PARAM}=1" else "")
 }

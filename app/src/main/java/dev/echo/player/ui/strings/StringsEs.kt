@@ -219,6 +219,22 @@ object EsStrings : Strings() {
     override val autoUpdatesHint = "Echo pregunta a GitHub de vez en cuando por una versión nueva. No se envía nada más"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "Volumen uniforme"
+    override val evenLoudnessHint = "Las canciones fuertes bajan al nivel de las tranquilas, sin saltos bruscos"
+    override val showMore = "Más"
+    override val showLess = "Menos"
+    override val artistYours = "Lo tuyo en Echo"
+    override val artistSimilar = "Artistas similares"
+    override val artistClips = "Videoclips"
+    override val artistClipsHint = "Se abren en YouTube"
+    override val artistAbout = "Acerca de"
+    override val deviceMusic = "En este teléfono"
+    override val deviceMusicHint = "Echo puede mostrar aquí los archivos de música de este teléfono. No se envían a ninguna parte"
+    override val deviceMusicFind = "Buscar música"
+    override val deviceMusicNone = "No hay archivos de música en este teléfono"
+    override val deviceMusicDenied = "El acceso a la música está desactivado. Actívalo en los ajustes del teléfono"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "Aspecto del reproductor"
     override val playerStyleHint = "Cómo se ve el reproductor a pantalla completa"

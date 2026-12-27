@@ -219,6 +219,22 @@ object EnStrings : Strings() {
     override val autoUpdatesHint = "Echo asks GitHub for a new version now and then. Nothing else is sent"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "Even loudness"
+    override val evenLoudnessHint = "Loud songs are turned down to match calm ones, with no sudden jumps"
+    override val showMore = "More"
+    override val showLess = "Less"
+    override val artistYours = "Yours in Echo"
+    override val artistSimilar = "Similar artists"
+    override val artistClips = "Music videos"
+    override val artistClipsHint = "They open on YouTube"
+    override val artistAbout = "About"
+    override val deviceMusic = "On this phone"
+    override val deviceMusicHint = "Echo can show the music files on this phone here. They are not sent anywhere"
+    override val deviceMusicFind = "Find music"
+    override val deviceMusicNone = "No music files on this phone"
+    override val deviceMusicDenied = "Access to music is off. Turn it on in the phone’s settings"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "Player look"
     override val playerStyleHint = "How the full-screen player looks"

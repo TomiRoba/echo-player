@@ -219,6 +219,22 @@ object FrStrings : Strings() {
     override val autoUpdatesHint = "Echo demande de temps en temps à GitHub s’il y a une nouvelle version. Rien d’autre n’est envoyé"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "Volume égal"
+    override val evenLoudnessHint = "Les morceaux forts sont ramenés au niveau des plus calmes, sans sauts brusques"
+    override val showMore = "Plus"
+    override val showLess = "Moins"
+    override val artistYours = "À vous dans Echo"
+    override val artistSimilar = "Artistes similaires"
+    override val artistClips = "Clips"
+    override val artistClipsHint = "Ils s’ouvrent sur YouTube"
+    override val artistAbout = "À propos"
+    override val deviceMusic = "Sur ce téléphone"
+    override val deviceMusicHint = "Echo peut afficher ici les fichiers musicaux de ce téléphone. Ils ne sont envoyés nulle part"
+    override val deviceMusicFind = "Chercher la musique"
+    override val deviceMusicNone = "Aucun fichier musical sur ce téléphone"
+    override val deviceMusicDenied = "L’accès à la musique est désactivé. Activez-le dans les réglages du téléphone"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "Style du lecteur"
     override val playerStyleHint = "L’apparence du lecteur plein écran"

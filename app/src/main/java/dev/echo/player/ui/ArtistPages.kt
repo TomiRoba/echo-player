@@ -146,6 +146,7 @@ fun ArtistPages(
                         songs = songs,
                         onBack = { onTrail(trail.back()) },
                         onAlbum = { album, artist -> onTrail(trail.album(album, artist)) },
+                        onArtist = { onTrail(trail.artist(it)) },
                     )
                     is Place.Album -> AlbumScreen(
                         album = place.album,

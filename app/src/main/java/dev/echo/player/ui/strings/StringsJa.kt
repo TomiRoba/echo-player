@@ -219,6 +219,22 @@ object JaStrings : Strings() {
     override val autoUpdatesHint = "Echo はときどき GitHub に新しいバージョンを問い合わせます。それ以外は何も送信しません"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "音量をそろえる"
+    override val evenLoudnessHint = "大きな曲を静かな曲に合わせて下げ、急な音量の変化をなくします"
+    override val showMore = "もっと見る"
+    override val showLess = "閉じる"
+    override val artistYours = "Echoのあなたの曲"
+    override val artistSimilar = "似ているアーティスト"
+    override val artistClips = "ミュージックビデオ"
+    override val artistClipsHint = "YouTubeで開きます"
+    override val artistAbout = "アーティストについて"
+    override val deviceMusic = "このスマホの曲"
+    override val deviceMusicHint = "このスマホの音楽ファイルをここに表示します。どこにも送信されません"
+    override val deviceMusicFind = "音楽を探す"
+    override val deviceMusicNone = "このスマホに音楽ファイルはありません"
+    override val deviceMusicDenied = "音楽へのアクセスがオフです。スマホの設定でオンにしてください"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "プレーヤーの見た目"
     override val playerStyleHint = "全画面プレーヤーの表示"

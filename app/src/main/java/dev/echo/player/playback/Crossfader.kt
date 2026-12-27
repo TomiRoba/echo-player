@@ -37,6 +37,8 @@ class Crossfader(
     private val handOver: (from: ExoPlayer, to: ExoPlayer) -> Unit,
     /** The ending track counts as heard to the end, once, as the fade begins. */
     private val heardToEnd: (MediaItem) -> Unit,
+    /** The volume, 0..1, at which a track is as loud as the others (see LoudnessLevel). */
+    private val loudnessGain: (id: String) -> Float = { 1f },
 ) {
     /** The player the session shows. */
     var active: ExoPlayer = first
@@ -61,9 +63,43 @@ class Crossfader(
     private var outGain = 1f
     private var inGain = 1f
 
+    /** Each track's own share: what makes it as loud as the others. */
+    private var outTrack = 1f
+    private var inTrack = 1f
+    private var levelling: Job? = null
+
     private fun applyVolumes() {
-        outgoing?.volume = outGain * level
-        active.volume = inGain * level
+        outgoing?.volume = outGain * outTrack * level
+        active.volume = inGain * inTrack * level
+    }
+
+    private fun gainOf(player: ExoPlayer): Float = player.currentMediaItem?.let { loudnessGain(it.mediaId) } ?: 1f
+
+    /** Another track plays: it starts right at its own level. */
+    private fun levelNewTrack() {
+        levelling?.cancel()
+        inTrack = gainOf(active)
+        applyVolumes()
+    }
+
+    /**
+     * How loud the playing track is became known, or evening out was switched: its level moves
+     * there within a second rather than jumps.
+     */
+    fun loudnessChanged() {
+        val id = active.currentMediaItem?.mediaId
+        val from = inTrack
+        val to = gainOf(active)
+        if (from == to) return
+        levelling?.cancel()
+        levelling = scope.launch {
+            for (i in 1..LEVELLING_STEPS) {
+                if (active.currentMediaItem?.mediaId != id) return@launch
+                inTrack = from + (to - from) * i / LEVELLING_STEPS
+                applyVolumes()
+                delay(FRAME_MS)
+            }
+        }
     }
 
     /** On the session's player only: starts watching when it plays, and ends a fade on any user action. */
@@ -80,7 +116,10 @@ class Crossfader(
             if (reason == Player.DISCONTINUITY_REASON_SEEK) finish()
         }
 
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = finish()
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            finish()
+            levelNewTrack()
+        }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) finish()
@@ -89,6 +128,7 @@ class Crossfader(
 
     init {
         first.addListener(watcher)
+        levelNewTrack()
         if (first.isPlaying) watch()
     }
 
@@ -179,8 +219,9 @@ class Crossfader(
             from.removeMediaItems(from.currentMediaItemIndex + 1, from.mediaItemCount)
         }
         outGain = 1f
+        outTrack = inTrack
         inGain = 0f
-        applyVolumes()
+        levelNewTrack()
         to.play()
 
         fading = scope.launch {
@@ -215,6 +256,7 @@ class Crossfader(
 
     fun release() {
         watching?.cancel()
+        levelling?.cancel()
         fading?.cancel()
         outgoing?.release()
         spare?.release()
@@ -226,5 +268,7 @@ class Crossfader(
         const val TICK_MS = 200L
         /** About 40 volume steps a second: smooth to the ear. */
         const val FRAME_MS = 25L
+        /** A track's level moves to a new one in 0.8 s (see [loudnessChanged]). */
+        const val LEVELLING_STEPS = 32
     }
 }

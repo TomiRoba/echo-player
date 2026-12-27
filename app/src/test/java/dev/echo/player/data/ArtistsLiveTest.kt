@@ -27,6 +27,22 @@ class ArtistsLiveTest {
 
     private val artists = Artists(CoroutineScope(Dispatchers.Default), Catalog(LiveNet.http), { YouTube.search(it).tracks })
 
+    /** Similar artists, clips and a biography, each from its real source. */
+    @Test
+    fun moreAboutARealArtist() = runBlocking {
+        val mores = ArtistMores(LiveNet.http, YouTube::clips)
+        for (name in listOf("Queen", "Кино")) {
+            val catalog = Catalog(LiveNet.http)
+            val artist = catalog.artist(name)!!
+            mores.load(name, artist.id, "ru", catalog.popular(artist).map { it.song.title })
+            val more = mores.pages.value.getValue(ArtistMores.key(name, "ru"))
+            println("MORE $name: ${more.similar?.map { it.name }}; clips ${more.clips?.map { it.title }}; ${more.about?.url} ${more.about?.text?.length}")
+            assertTrue(more.similar!!.size >= 5)
+            assertTrue(more.clips!!.isNotEmpty())
+            assertTrue(more.about!!.url.startsWith("https://ru.wikipedia.org/"))
+        }
+    }
+
     private fun opens(name: String) = runBlocking {
         artists.loadArtist(name)
         val page = artists.artistPages.value.getValue(Artists.key(name))

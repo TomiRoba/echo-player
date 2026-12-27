@@ -13,8 +13,8 @@ android {
         applicationId = "dev.echo.player"
         minSdk = 26
         targetSdk = 37
-        versionCode = 37
-        versionName = "1.0.36"
+        versionCode = 38
+        versionName = "1.0.37"
     }
 
     buildTypes {

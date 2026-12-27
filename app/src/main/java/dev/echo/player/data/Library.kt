@@ -160,8 +160,13 @@ class Library(
     /** Changes a playlist's track list and marks when, if anything actually changed. */
     private fun editTracks(id: String, edit: (List<Track>) -> List<Track>) = editPlaylist(id) { p ->
         val tracks = edit(p.tracks)
-        if (tracks.map { it.id } == p.tracks.map { it.id }) p
-        else p.copy(tracks = tracks, tracksUpdatedAt = stamp(p.tracksUpdatedAt))
+        fun shared(list: List<Track>) = list.map { it.id }.filterNot(LocalTracks::isLocal)
+        when {
+            tracks.map { it.id } == p.tracks.map { it.id } -> p
+            // Only files of this device came or went: nothing another device's newer list should lose to.
+            shared(tracks) == shared(p.tracks) -> p.copy(tracks = tracks)
+            else -> p.copy(tracks = tracks, tracksUpdatedAt = stamp(p.tracksUpdatedAt))
+        }
     }
 
     private fun editPlaylist(id: String, edit: (Playlist) -> Playlist) {

@@ -6,16 +6,22 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import dev.echo.player.EchoApp
 import dev.echo.player.data.AlbumPage
+import dev.echo.player.data.ArtistMore
+import dev.echo.player.data.ArtistMores
 import dev.echo.player.data.ArtistPage
 import dev.echo.player.data.CatalogAlbum
 import dev.echo.player.data.SourceTrack
 import dev.echo.player.data.Track
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -29,6 +35,20 @@ class ArtistViewModel(app: Application) : AndroidViewModel(app) {
     val artistPages: StateFlow<Map<String, ArtistPage>> = artists.artistPages
     val albumPages: StateFlow<Map<Long, AlbumPage>> = artists.albumPages
     val matches: StateFlow<Map<SourceTrack, Track?>> = artists.matches
+
+    private val mores = (app as EchoApp).artistMores
+    val more: StateFlow<Map<String, ArtistMore>> = mores.pages
+    suspend fun loadMore(name: String, id: Long?, songs: List<String>) = mores.load(name, id, Lang.current.code, songs)
+
+    /** The listener's own songs by [name], as they are now. Worked out off the UI thread. */
+    fun yours(name: String): Flow<List<Track>> {
+        val echo = getApplication<EchoApp>()
+        return combine(
+            echo.library.favorites, echo.localMusic.tracks, echo.library.playlists, echo.library.stats, echo.downloads.entries,
+        ) { favorites, files, playlists, stats, downloads ->
+            ArtistMores.yours(name, favorites, downloads.values.filter { it.completed }.map { it.track } + files.orEmpty(), playlists, stats)
+        }.flowOn(Dispatchers.Default)
+    }
 
     private val _wanted = MutableStateFlow<SourceTrack?>(null)
     /** The song asked to play that is still being looked for. */

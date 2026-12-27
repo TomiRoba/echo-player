@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.media3.common.util.UnstableApi
 import dev.echo.player.EchoApp
+import dev.echo.player.data.LocalTracks
 import dev.echo.player.data.PlayStat
 import dev.echo.player.data.Playlist
 import dev.echo.player.data.Track
@@ -20,6 +21,10 @@ class CollectionViewModel(app: Application) : AndroidViewModel(app) {
     val playlists: StateFlow<List<Playlist>> = echo.library.playlists
     val downloads: StateFlow<Map<String, DownloadEntry>> = echo.downloads.entries
     val stats: StateFlow<Map<String, PlayStat>> = echo.library.stats
+    /** Files on this phone; null until Echo may look. */
+    val files: StateFlow<List<Track>?> = echo.localMusic.tracks
+
+    fun lookForFiles() = echo.localMusic.refresh()
 
     fun toggleFavorite(track: Track) = echo.library.toggleFavorite(track)
 
@@ -47,7 +52,7 @@ class CollectionViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Returns how many downloads were started. */
     fun downloadAll(tracks: List<Track>): Int {
-        val missing = tracks.filter { downloads.value[it.id]?.let { d -> d.failed } ?: true }
+        val missing = tracks.filter { !LocalTracks.isLocal(it.id) }.filter { downloads.value[it.id]?.let { d -> d.failed } ?: true }
         missing.forEach(echo.downloads::download)
         return missing.size
     }

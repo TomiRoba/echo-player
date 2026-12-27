@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -157,6 +158,20 @@ fun SoundSettings(onBack: () -> Unit) {
             modifier = Modifier.padding(horizontal = ScreenPadding),
         )
         Note(S.crossfadeHint)
+
+        SectionTitle(S.evenLoudness)
+        val app = context.applicationContext as dev.echo.player.EchoApp
+        val even by app.evenLoudness.collectAsState()
+        Segmented(
+            options = listOf(S.crossfadeOff, S.switchOn),
+            selected = if (even) 1 else 0,
+            onSelect = {
+                Settings.setEvenLoudness(context, it == 1)
+                app.evenLoudness.value = it == 1
+            },
+            modifier = Modifier.padding(horizontal = ScreenPadding),
+        )
+        Note(S.evenLoudnessHint)
     }
 }
 

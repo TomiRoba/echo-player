@@ -219,6 +219,22 @@ object TrStrings : Strings() {
     override val autoUpdatesHint = "Echo ara sıra GitHub’a yeni sürüm olup olmadığını sorar. Başka hiçbir şey gönderilmez"
     // endregion updates
 
+    // region loudness, device music, fuller artist page
+    override val evenLoudness = "Eşit ses düzeyi"
+    override val evenLoudnessHint = "Yüksek sesli şarkılar sakin olanlara göre kısılır, ani sıçrama olmaz"
+    override val showMore = "Daha fazla"
+    override val showLess = "Daha az"
+    override val artistYours = "Echo’daki şarkıların"
+    override val artistSimilar = "Benzer sanatçılar"
+    override val artistClips = "Klipler"
+    override val artistClipsHint = "YouTube’da açılır"
+    override val artistAbout = "Hakkında"
+    override val deviceMusic = "Bu telefonda"
+    override val deviceMusicHint = "Echo bu telefondaki müzik dosyalarını burada gösterebilir. Hiçbir yere gönderilmezler"
+    override val deviceMusicFind = "Müzik bul"
+    override val deviceMusicNone = "Bu telefonda müzik dosyası yok"
+    override val deviceMusicDenied = "Müzik erişimi kapalı. Telefon ayarlarından aç"
+    // endregion loudness
     // region player looks, sleep timer, artists, month
     override val playerStyle = "Oynatıcı görünümü"
     override val playerStyleHint = "Tam ekran oynatıcının görünümü"

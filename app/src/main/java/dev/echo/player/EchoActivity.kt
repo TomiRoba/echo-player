@@ -260,6 +260,7 @@ private fun AppRoot(
     val playlists by collection.playlists.collectAsStateWithLifecycle()
     val downloads by collection.downloads.collectAsStateWithLifecycle()
     val stats by collection.stats.collectAsStateWithLifecycle()
+    val files by collection.files.collectAsStateWithLifecycle()
     val favoriteIds = remember(favorites) { favorites.map { it.id }.toSet() }
 
     var tab by rememberSaveable { mutableIntStateOf(Tab.Listen.ordinal) }
@@ -454,6 +455,8 @@ private fun AppRoot(
                                         onMoveFavorite = collection::moveFavorite,
                                         openId = openPlaylist,
                                         onOpenChange = { openPlaylist = it },
+                                        files = files,
+                                        onLookForFiles = collection::lookForFiles,
                                     )
                                 }
                             }

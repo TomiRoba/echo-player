@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.echo.player.data.LocalTracks
 import dev.echo.player.data.Track
 import dev.echo.player.playback.DownloadEntry
 
@@ -282,7 +283,9 @@ fun TrackMenu(
             if (favorite) S.removeFavorite else S.addFavorite,
             if (favorite) AppIcons.Heart else AppIcons.HeartOutline,
         ) { actions.toggleFavorite(track) }
-        if (download == null || download.failed) {
+        if (LocalTracks.isLocal(track.id)) {
+            // A file of this phone: nothing to download, and Echo never deletes it.
+        } else if (download == null || download.failed) {
             item(S.download, AppIcons.Download) { actions.download(track) }
         } else {
             item(if (download.completed) S.deleteDownload else S.cancelDownload, AppIcons.Close) {

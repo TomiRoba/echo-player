@@ -300,6 +300,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (it.mediaItemCount == 0) startQueue(listOf(track), 0, shuffle = false) else it.addMediaItem(Media.item(track))
     }
 
+    /** Pauses if it plays; otherwise nothing. */
+    fun pause() = withController { it.pause() }
+
     fun togglePlay() = withController {
         if (it.isPlaying) {
             it.pause()
