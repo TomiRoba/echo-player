@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/icon.png" alt="Echo" width="112" />
+<img src="docs/logo.png" alt="Echo" width="128" />
 
 # Echo
 
@@ -13,15 +13,11 @@ Nine themes, a spinning record, synced lyrics and music without the internet.
 <a href="https://www.youtube.com/watch?v=B_-e1d5Qdac"><img alt="Watch Echo on YouTube" height="56" src="docs/buttons/youtube.svg"></a>
 <a href="https://t.me/TomiRoba"><img alt="Write on Telegram" height="56" src="docs/buttons/telegram.svg"></a>
 
-[![Release](https://img.shields.io/github/v/release/TomiRoba/echo-player?style=flat-square&labelColor=0b0b0b&color=f2f2f2&label=release)](https://github.com/TomiRoba/echo-player/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/TomiRoba/echo-player/total?style=flat-square&labelColor=0b0b0b&color=f2f2f2&label=downloads)](https://github.com/TomiRoba/echo-player/releases)
-[![Platform](https://img.shields.io/badge/platform-Android%208%2B-f2f2f2?style=flat-square&labelColor=0b0b0b&logo=android&logoColor=white)](https://github.com/TomiRoba/echo-player/releases/latest)
-[![Windows](https://img.shields.io/badge/Windows-echo--desktop-f2f2f2?style=flat-square&labelColor=0b0b0b&logo=windows&logoColor=white)](https://github.com/TomiRoba/echo-desktop)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-f2f2f2?style=flat-square&labelColor=0b0b0b&logo=kotlin&logoColor=white)](#-how-it-works)
-[![License](https://img.shields.io/github/license/TomiRoba/echo-player?style=flat-square&labelColor=0b0b0b&color=f2f2f2&label=license)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-%40TomiRoba-f2f2f2?style=flat-square&labelColor=0b0b0b&logo=telegram&logoColor=white)](https://t.me/TomiRoba)
-
-[Features](#-features) • [Download](#️-download) • [Film](#-film) • [How it works](#-how-it-works) • [For developers](#️-for-developers)
+[![Release](https://img.shields.io/github/v/release/TomiRoba/echo-player?style=flat&labelColor=1c1c1f&color=6cc3ff&label=release&logo=github&logoColor=6cc3ff)](https://github.com/TomiRoba/echo-player/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/TomiRoba/echo-player/total?style=flat&labelColor=1c1c1f&color=5cf2b0&label=downloads&logo=icloud&logoColor=5cf2b0)](https://github.com/TomiRoba/echo-player/releases)
+[![Platform](https://img.shields.io/badge/platform-Android%208%2B-8ad46a?style=flat&labelColor=1c1c1f&logo=android&logoColor=8ad46a)](https://github.com/TomiRoba/echo-player/releases/latest)
+[![Kotlin](https://img.shields.io/badge/kotlin-Jetpack%20Compose-afc0ff?style=flat&labelColor=1c1c1f&logo=kotlin&logoColor=afc0ff)](#-how-it-works)
+[![License](https://img.shields.io/github/license/TomiRoba/echo-player?style=flat&labelColor=1c1c1f&color=f3a3bc&label=license&logo=gnu&logoColor=f3a3bc)](LICENSE)
 
 ---
 
