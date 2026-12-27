@@ -1,42 +1,54 @@
 <div align="center">
 
-<img src="docs/icon.png" alt="Echo" width="96" />
+<img src="docs/icon.png" alt="Echo" width="112" />
 
 # Echo
 
-**A black-and-white music player for Android: YouTube search, My wave, playlists and offline music.**
+**An open source music player for Android.**<br>
+Search all of YouTube Music, press My wave and let it play.<br>
+Nine themes, a spinning record, synced lyrics and music without the internet.
+
+<a href="https://github.com/TomiRoba/echo-player/releases/latest"><img alt="Get Echo for Android" height="56" src="docs/buttons/android.svg"></a>
+<a href="https://github.com/TomiRoba/echo-desktop/releases/latest"><img alt="Download Echo for Windows" height="56" src="docs/buttons/windows.svg"></a>
+<a href="https://www.youtube.com/watch?v=B_-e1d5Qdac"><img alt="Watch Echo on YouTube" height="56" src="docs/buttons/youtube.svg"></a>
+<a href="https://t.me/TomiRoba"><img alt="Write on Telegram" height="56" src="docs/buttons/telegram.svg"></a>
 
 [![Release](https://img.shields.io/github/v/release/TomiRoba/echo-player?style=flat-square&labelColor=0b0b0b&color=f2f2f2&label=release)](https://github.com/TomiRoba/echo-player/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/TomiRoba/echo-player/total?style=flat-square&labelColor=0b0b0b&color=f2f2f2&label=downloads)](https://github.com/TomiRoba/echo-player/releases)
 [![Platform](https://img.shields.io/badge/platform-Android%208%2B-f2f2f2?style=flat-square&labelColor=0b0b0b&logo=android&logoColor=white)](https://github.com/TomiRoba/echo-player/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-echo--desktop-f2f2f2?style=flat-square&labelColor=0b0b0b&logo=windows&logoColor=white)](https://github.com/TomiRoba/echo-desktop)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-f2f2f2?style=flat-square&labelColor=0b0b0b&logo=kotlin&logoColor=white)](#how-it-works)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-f2f2f2?style=flat-square&labelColor=0b0b0b&logo=kotlin&logoColor=white)](#-how-it-works)
 [![License](https://img.shields.io/github/license/TomiRoba/echo-player?style=flat-square&labelColor=0b0b0b&color=f2f2f2&label=license)](LICENSE)
 [![Telegram](https://img.shields.io/badge/Telegram-%40TomiRoba-f2f2f2?style=flat-square&labelColor=0b0b0b&logo=telegram&logoColor=white)](https://t.me/TomiRoba)
 
-[Download](#download) • [How it looks](#how-it-looks) • [Features](#features) • [How it works](#how-it-works) • [Building](#building) • [Tests](#tests)
-
-[![Watch the Echo for Android film on YouTube](docs/film.jpg)](https://www.youtube.com/watch?v=B_-e1d5Qdac)
-
-**[Watch the film on YouTube](https://www.youtube.com/watch?v=B_-e1d5Qdac)** (1:22) • [Short version](https://www.youtube.com/shorts/7mbXPJEpm2g) • [Echo for Windows](https://www.youtube.com/watch?v=cdc_V56UAKE) • [Channel](https://www.youtube.com/@GetEchoPlayer)
-
-<sub>The first film: [MP4, 41 seconds, 9 MB](docs/promo.mp4?raw=true). Music: ["Future Bass - Stellar Echo"](https://freemusicarchive.org/music/aurosonmusic/single/future-bass-stellar-echo/) by AurosonMusic, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), excerpt, edited and mixed with sound effects. The interface is redrawn from the app's code; the songs and artists are invented.</sub>
-
-</div>
+[Features](#-features) • [Download](#️-download) • [Film](#-film) • [How it works](#-how-it-works) • [For developers](#️-for-developers)
 
 ---
 
-No ads, and an account is optional. The Windows version lives in a separate repository, [echo-desktop](https://github.com/TomiRoba/echo-desktop).
+![Lyrics, My wave, downloads, month in review and playlist import in Echo for Android](docs/cards.png)
 
-## Download
+</div>
 
-**[Echo for Android, latest version](https://github.com/TomiRoba/echo-player/releases/latest)**: download `Echo.apk` to your phone and open it. Android will ask you to allow installation from this source. A new version installs over the previous one, and your favorites and playlists stay.
+## ✨ Features
 
-## How it looks
+- 🌊 **My wave**: an endless stream that learns from what you play to the end and what you skip.
+- 🎚️ **Daily mixes**, and a wave from any song.
+- 💿 **A turntable player**: turn the phone, and the words run beside the record.
+- 🎤 **Synced lyrics**: the words light up one by one, for sped up and slowed versions too.
+- ⬇️ **Offline downloads**: one song or all favorites at once.
+- 🎨 **Nine themes**, seven of them with a living background, and an app icon for each.
+- 📥 **Playlist import** by link from Spotify and Yandex Music.
+- 🔀 Crossfade and a sleep timer.
+- 📊 **Month in review**: hours, artists and songs, counted on your phone.
+- 🔄 Favorites and playlists in sync with [Windows](https://github.com/TomiRoba/echo-desktop), if you sign in.
+- 🌍 13 languages.
+- ✋ No ads, and no account needed.
+- 📖 Free and open source.
+
+<details>
+<summary><b>Every feature in detail</b></summary>
 
 Black and white by default: on pure black or, in the light theme, on white. The mini player and the tab bar are frosted glass over the content (blur works on Android 12+, older versions get a translucent fill). Dialogs are a glass panel over the blurred app. All motion uses springs with iOS-like parameters. The full player follows your finger up and down and settles where you throw it. On launch, the Echo sign sends a pulse along its arcs and dissolves into the app. Covers are shown in black and white (in the color themes, in the theme's shades), and the current track has three live bars on its cover (they move only while music is playing).
-
-## Features
 
 - Search: YouTube Music first, and regular YouTube if it is not available in your region. It loads more results as you scroll, by itself again after a lost connection, and remembers recent queries. It suggests as you type: your past queries first, then YouTube Music suggestions. If YouTube hides the results behind an age check, the search repeats itself with the word "music". Videos longer than 9 minutes (films, streams, hour-long mixes) are left out of search, mixes and the wave.
 - Fast start: the audio link takes a single request (~0.3 s), links for the next tracks and the first search results are prepared in advance, and the next track is downloaded to the cache. Where YouTube Music is not available, search goes straight to regular YouTube.
@@ -61,7 +73,28 @@ Black and white by default: on pure black or, in the light theme, on white. The 
 - Updates: on launch and every 6 hours while it is open, Echo asks GitHub for a new version. If there is one, a quiet card appears on "Listen": update, see what's new, or close it for a day. "Update" always goes straight to the newest version, however many you missed: it downloads the APK, checks its SHA-256 against the one GitHub lists and opens the Android installer. You can turn automatic checks off or check by hand in the settings.
 - "Report a problem" (in the settings and in the window after a crash): a description, a screenshot from the gallery, and details that Echo adds itself (version, phone, Android, the last log lines). The report goes to the developer in Telegram or through GitHub, or you can copy it.
 
-## How it works
+</details>
+
+## ⬇️ Download
+
+**[Echo for Android, latest version](https://github.com/TomiRoba/echo-player/releases/latest)**: download `Echo.apk` to your phone and open it. Android will ask you to allow installation from this source. A new version installs over the previous one, and your favorites and playlists stay.
+
+## 🎬 Film
+
+<div align="center">
+
+[![Watch the Echo for Android film on YouTube](docs/film.jpg)](https://www.youtube.com/watch?v=B_-e1d5Qdac)
+
+**[Watch the film on YouTube](https://www.youtube.com/watch?v=B_-e1d5Qdac)** (1:22) • [Short version](https://www.youtube.com/shorts/7mbXPJEpm2g) • [Echo for Windows](https://www.youtube.com/watch?v=cdc_V56UAKE) • [Channel](https://www.youtube.com/@GetEchoPlayer)
+
+<sub>The first film: [MP4, 41 seconds, 9 MB](docs/promo.mp4?raw=true). Music: ["Future Bass - Stellar Echo"](https://freemusicarchive.org/music/aurosonmusic/single/future-bass-stellar-echo/) by AurosonMusic, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), excerpt, edited and mixed with sound effects. The interface is redrawn from the app's code; the songs and artists are invented.</sub>
+
+</div>
+
+## 🧩 How it works
+
+<details>
+<summary><b>Under the hood: sound, search, code files</b></summary>
 
 - Kotlin + Jetpack Compose. The player is Media3 ExoPlayer in a `MediaSessionService`.
 - Search and audio links come from the [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) library.
@@ -81,7 +114,14 @@ app/src/main/java/dev/echo/player/
                  strings/: interface texts, one file per language
 ```
 
-## Building
+</details>
+
+## 🛠️ For developers
+
+<details>
+<summary><b>Build from source, tests, installing over USB</b></summary>
+
+### Building
 
 You need JDK 21 and the Android SDK (the path to the SDK goes in `local.properties`).
 
@@ -92,7 +132,7 @@ $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
 
 APK: `app/build/outputs/apk/release/app-release.apk`. It is signed with a debug key: fine for your own phone, not for app stores.
 
-## Tests
+### Tests
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest
@@ -100,7 +140,7 @@ APK: `app/build/outputs/apk/release/app-release.apk`. It is signed with a debug 
 
 Without a phone, they check the library and how it merges between devices, sync and sign-in, search suggestions, the wave and its queue, the update check, splitting sound into frequencies, the texts in all 13 languages and the problem report. On live YouTube they check search, suggestions, audio loading and the wave.
 
-## Installing over USB
+### Installing over USB
 
 With USB debugging turned on:
 
@@ -108,6 +148,8 @@ With USB debugging turned on:
 adb install -r app\build\outputs\apk\release\app-release.apk
 ```
 
-## License
+</details>
 
-[GPL-3.0](LICENSE). Search is powered by [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), which is distributed under GPL-3.0.
+## 💼 License
+
+[GPL-3.0](LICENSE). Search is powered by [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), which is distributed under GPL-3.0. The songs and artists in the pictures are invented.
