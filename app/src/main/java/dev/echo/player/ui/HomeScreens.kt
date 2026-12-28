@@ -394,6 +394,7 @@ fun ListenScreen(
                         icon = if (wavePlaying) AppIcons.Pause else AppIcons.Play,
                         primary = true,
                         enabled = !player.waveLoading,
+                        live = true,
                         onClick = { if (myWave) onTogglePlay() else onStartWave() },
                     )
                     if (player.waveLoading) {

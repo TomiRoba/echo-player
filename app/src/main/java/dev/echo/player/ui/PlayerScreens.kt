@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -106,9 +107,11 @@ class PlayerSheetState(private val scope: CoroutineScope) {
     val isOpen: Boolean get() = offset.targetValue < 0.5f
     val visible: Boolean get() = offset.value < 0.999f
 
-    fun open(velocity: Float = 0f) = scope.launch { offset.animateTo(0f, Motion.sheet(), velocity) }
+    fun open(velocity: Float = 0f) = scope.launch { offset.animateTo(0f, settling(velocity), velocity) }
 
-    fun close(velocity: Float = 0f) = scope.launch { offset.animateTo(1f, Motion.sheet(), velocity) }
+    fun close(velocity: Float = 0f) = scope.launch { offset.animateTo(1f, settling(velocity), velocity) }
+
+    private fun settling(velocity: Float): FiniteAnimationSpec<Float> = if (velocity == 0f) Motion.glide() else Motion.sheet()
 
     fun dragBy(deltaPx: Float) = scope.launch {
         offset.snapTo((offset.value + deltaPx / heightPx).coerceIn(0f, 1f))
@@ -133,23 +136,21 @@ fun rememberPlayerSheetState(): PlayerSheetState {
 
 @Composable
 fun PlayPauseGlyph(s: PlayerUiState, size: Int = 24, tint: Color = Ink.Accent) {
-    val state = when {
-        s.isBuffering && !s.isPlaying -> 2
-        s.isPlaying -> 1
-        else -> 0
-    }
     AnimatedContent(
-        targetState = state,
+        targetState = takingLong(s.isBuffering && !s.isPlaying),
         transitionSpec = {
             (fadeIn(Motion.quick()) + scaleIn(Motion.lively(), initialScale = 0.6f)) togetherWith
                 (fadeOut(Motion.quick()) + scaleOut(Motion.quick(), targetScale = 0.6f))
         },
         label = "playPause",
-    ) { st ->
-        when (st) {
-            2 -> CircularProgressIndicator(Modifier.size((size * 0.8f).dp), strokeWidth = 2.dp, color = tint)
-            1 -> Icon(AppIcons.Pause, S.pause, Modifier.size(size.dp), tint = tint)
-            else -> Icon(AppIcons.Play, S.play, Modifier.size(size.dp), tint = tint)
+        contentAlignment = Alignment.Center,
+    ) { waiting ->
+        if (waiting) {
+            CircularProgressIndicator(Modifier.size((size * 0.8f).dp), strokeWidth = 2.dp, color = tint)
+        } else {
+            // About to play is as good as playing: the glyph doesn't flip to "play" between two tracks.
+            val on = s.isPlaying || s.isBuffering
+            PlayPauseIcon(on, if (on) S.pause else S.play, size.dp, tint)
         }
     }
 }
@@ -212,7 +213,7 @@ fun MiniPlayer(s: PlayerUiState, vm: PlayerViewModel, sheet: PlayerSheetState, m
                 .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Artwork(item.mediaMetadata.artworkUri, 44.dp, corner = 10.dp)
+            CoverSwap(item.mediaMetadata.artworkUri, Modifier.size(44.dp)) { url, ready -> Artwork(url, 44.dp, corner = 10.dp, onReady = ready) }
             NowPlayingText(item, big = false, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
             Box(
                 Modifier
@@ -352,25 +353,32 @@ private fun PlayerTopBar(sheet: PlayerSheetState, onSwitchLook: () -> Unit) {
     }
 }
 
+@Composable
+private fun WholeCover(url: Any?, onReady: () -> Unit) = AsyncImage(
+    model = url,
+    contentDescription = null,
+    contentScale = ContentScale.Crop,
+    colorFilter = Grayscale,
+    onSuccess = { onReady() },
+    modifier = Modifier.fillMaxSize(),
+)
+
 /** The heart: it beats once when the track becomes a favorite. */
 @Composable
 private fun LikeButton(item: MediaItem, favorite: Boolean, actions: TrackActions, iconSize: Int) {
-    var pulse by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        if (pulse) 1.25f else 1f,
-        Motion.lively(),
-        finishedListener = { pulse = false },
-        label = "heart",
-    )
+    val scope = rememberCoroutineScope()
+    val beat = remember { HeartBeat(scope) }
     RoundControl(size = 44, onClick = {
-        if (!favorite) pulse = true
+        if (!favorite) beat.beat()
         actions.toggleFavorite(Media.track(item))
     }) {
-        Icon(
-            if (favorite) AppIcons.Heart else AppIcons.HeartOutline,
+        HeartIcon(
+            favorite,
             if (favorite) S.removeFavorite else S.addFavorite,
-            Modifier.size(iconSize.dp).graphicsLayer { scaleX = scale; scaleY = scale },
-            tint = if (favorite) Ink.Accent else Ink.TextSecondary,
+            iconSize.dp,
+            on = Ink.Accent,
+            off = Ink.TextSecondary,
+            beat = beat,
         )
     }
 }
@@ -409,14 +417,14 @@ private fun TrackControls(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RoundControl(onClick = vm::toggleShuffle, size = 44) {
-            Icon(AppIcons.Shuffle, S.shuffle, Modifier.size(22.dp), tint = if (s.shuffle) Ink.Accent else Ink.TextMuted)
+            Icon(AppIcons.Shuffle, S.shuffle, Modifier.size(22.dp), tint = easedTint(if (s.shuffle) Ink.Accent else Ink.TextMuted))
         }
         RoundControl(onClick = vm::cycleRepeat, size = 44) {
             Icon(
                 if (s.repeatMode == Player.REPEAT_MODE_ONE) AppIcons.RepeatOne else AppIcons.Repeat,
                 S.repeat,
                 Modifier.size(22.dp),
-                tint = if (s.repeatMode == Player.REPEAT_MODE_OFF) Ink.TextMuted else Ink.Accent,
+                tint = easedTint(if (s.repeatMode == Player.REPEAT_MODE_OFF) Ink.TextMuted else Ink.Accent),
             )
         }
         RoundControl(onClick = { actions.addToPlaylist(Media.track(item)) }, size = 44) {
@@ -436,7 +444,7 @@ private fun TrackControls(
             }
         }
         RoundControl(onClick = { LyricsView.shown = !LyricsView.shown }, size = 44) {
-            Icon(AppIcons.Lyrics, S.lyrics, Modifier.size(22.dp), tint = if (LyricsView.shown) Ink.Accent else Ink.TextSecondary)
+            Icon(AppIcons.Lyrics, S.lyrics, Modifier.size(22.dp), tint = easedTint(if (LyricsView.shown) Ink.Accent else Ink.TextSecondary))
         }
         RoundControl(onClick = onQueue, size = 44) {
             Icon(AppIcons.Queue, S.queue, Modifier.size(22.dp), tint = Ink.TextSecondary)
@@ -521,7 +529,7 @@ fun FullPlayer(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RoundControl(onClick = vm::toggleShuffle, size = 44) {
-                        Icon(AppIcons.Shuffle, S.shuffle, Modifier.size(20.dp), tint = if (s.shuffle) Ink.Accent else Ink.TextMuted)
+                        Icon(AppIcons.Shuffle, S.shuffle, Modifier.size(20.dp), tint = easedTint(if (s.shuffle) Ink.Accent else Ink.TextMuted))
                     }
                     RoundControl(onClick = vm::previous, size = 52) {
                         Icon(AppIcons.Previous, S.previous, Modifier.size(32.dp), tint = Ink.Text)
@@ -585,16 +593,13 @@ fun FullPlayer(
 
         // Ambient light: the cover itself, blurred far out, in grey.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            AsyncImage(
-                model = item.mediaMetadata.artworkUri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                colorFilter = Grayscale,
-                modifier = Modifier
+            CoverSwap(
+                item.mediaMetadata.artworkUri,
+                Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = 0.45f; scaleX = 1.3f; scaleY = 1.3f }
                     .blur(90.dp),
-            )
+            ) { url, ready -> WholeCover(url, ready) }
         }
         Box(
             Modifier
@@ -644,19 +649,16 @@ fun FullPlayer(
                         }
                     } else {
                         Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                            AsyncImage(
-                                model = item.mediaMetadata.artworkUri,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                colorFilter = Grayscale,
-                                modifier = Modifier
+                            CoverSwap(
+                                item.mediaMetadata.artworkUri,
+                                Modifier
                                     .fillMaxSize()
                                     .graphicsLayer { scaleX = artScale; scaleY = artScale }
                                     .shadow(32.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black, spotColor = Color.Black)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(Ink.SurfaceHigh)
                                     .scrubFocus(scrubbing = preview != null, shape = RoundedCornerShape(16.dp)),
-                            )
+                            ) { url, ready -> WholeCover(url, ready) }
                             // While scrubbing the cover steps out of focus and the time takes its place.
                             ScrubReadout(
                                 targetMs = preview?.let { (it * s.durationMs.coerceAtLeast(1)).toLong() },

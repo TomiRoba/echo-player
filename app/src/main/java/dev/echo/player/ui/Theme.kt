@@ -283,6 +283,8 @@ object Motion {
     fun <T> smooth(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = stiffness(0.38f))
     fun <T> quick(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = stiffness(0.22f))
     fun <T> sheet(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.86f, stiffness = stiffness(0.32f))
+    /** For a sheet opened by a tap: nothing threw it, so it has nothing to overshoot with. */
+    fun <T> glide(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = stiffness(0.4f))
     fun <T> lively(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.72f, stiffness = stiffness(0.4f))
     fun <T> press(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = stiffness(0.1f))
 }

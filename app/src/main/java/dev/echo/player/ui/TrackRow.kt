@@ -1,6 +1,11 @@
 package dev.echo.player.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -68,7 +73,7 @@ class TrackActions(
 )
 
 @Composable
-fun Artwork(url: Any?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
+fun Artwork(url: Any?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 8.dp, onReady: () -> Unit = {}) {
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
     AsyncImage(
         model = when (url) {
@@ -79,6 +84,7 @@ fun Artwork(url: Any?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 8.d
         contentDescription = null,
         contentScale = ContentScale.Crop,
         colorFilter = Grayscale,
+        onSuccess = { onReady() },
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(corner))
@@ -182,7 +188,7 @@ fun TrackRow(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Artwork(track.thumbnail, 48.dp)
-            if (current) {
+            androidx.compose.animation.AnimatedVisibility(current, enter = fadeIn(Motion.smooth()), exit = fadeOut(Motion.quick())) {
                 Box(
                     Modifier
                         .size(48.dp)
@@ -320,6 +326,8 @@ fun CapsuleButton(
     enabled: Boolean = true,
     /** A primary button for something that can't be undone, like deleting: red instead of white. */
     danger: Boolean = false,
+    /** Whether the button changes while it's looked at, as "Listen" to "Pause": the words then roll over. */
+    live: Boolean = false,
     onClick: () -> Unit,
 ) {
     val red = primary && danger
@@ -333,17 +341,25 @@ fun CapsuleButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        val content = if (red) Ink.palette.onDanger else if (primary) Ink.Background else Ink.Text
+        val content = (if (red) Ink.palette.onDanger else if (primary) Ink.Background else Ink.Text).copy(alpha = if (enabled) 1f else 0.4f)
         if (icon != null) {
-            Icon(icon, null, Modifier.size(18.dp), tint = content.copy(alpha = if (enabled) 1f else 0.4f))
+            if (live) PlayPauseIcon(icon == AppIcons.Pause, null, 18.dp, content) else Icon(icon, null, Modifier.size(18.dp), tint = content)
             Spacer(Modifier.width(8.dp))
         }
-        Text(
-            text,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = content.copy(alpha = if (enabled) 1f else 0.4f),
-        )
+        val label = @Composable { words: String ->
+            Text(words, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = content)
+        }
+        if (live) {
+            AnimatedContent(
+                text,
+                transitionSpec = {
+                    fadeIn(Motion.smooth()) togetherWith fadeOut(Motion.press()) using SizeTransform(clip = false) { _, _ -> Motion.smooth() }
+                },
+                label = "capsuleText",
+            ) { label(it) }
+        } else {
+            label(text)
+        }
     }
 }
 

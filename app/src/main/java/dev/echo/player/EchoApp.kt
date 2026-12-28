@@ -9,6 +9,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import coil3.request.crossfade
 import dev.echo.player.data.Artists
 import dev.echo.player.data.Catalog
 import dev.echo.player.data.Library
@@ -153,6 +154,8 @@ class EchoApp : Application() {
         Journal.log("процесс запущен, версия ${packageManager.getPackageInfo(packageName, 0).versionName}")
         ExitReport.install(this)
         Updates.init(this, http)
+        // A cover that had to be fetched fades in; one still in memory is simply there.
+        coil3.SingletonImageLoader.setSafe { coil3.ImageLoader.Builder(it).crossfade(220).build() }
         YouTube.init(OkHttpDownloader(http))
         YouTube.onLoudness = { id, db -> loudness.put(id, db) }
         // Where YouTube Music isn't available, an earlier launch learned it: no empty answer to wait for.
