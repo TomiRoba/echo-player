@@ -58,6 +58,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 internal fun lookName(look: PlayerLook) = if (look == PlayerLook.Vinyl) S.playerVinyl else S.playerClassic
+internal fun waveName(look: WaveLook) = when (look) {
+    WaveLook.Nova -> S.waveNova
+    WaveLook.Eclipse -> S.waveEclipse
+    WaveLook.Galaxy -> S.waveGalaxy
+    WaveLook.Silk -> S.waveSilk
+}
 internal fun fadeName(seconds: Int) = if (seconds == 0) S.crossfadeOff else S.crossfadeSeconds(seconds)
 
 /** The parts of settings one under another: what each is, what is chosen there, and that it opens. */
@@ -135,6 +141,67 @@ fun PlayerSettings(onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         PlayerLooks(PlayerStyle.look) { Settings.setPlayerLook(context, it) }
         Note(S.playerStyleHint)
+    }
+}
+
+/** What burns on the "My wave" card: four pictures to choose from, the chosen one moving. */
+@Composable
+fun WaveSettings(onBack: () -> Unit) {
+    val context = LocalContext.current
+    Page(title = S.myWave, back = S.settings, onBack = onBack) {
+        Spacer(Modifier.height(8.dp))
+        WaveLooks(WaveStyle.look) { Settings.setWaveLook(context, it) }
+        Note(S.waveLookHint)
+    }
+}
+
+@Composable
+internal fun WaveLooks(chosen: WaveLook, onSelect: (WaveLook) -> Unit) {
+    Column(
+        Modifier.padding(horizontal = ScreenPadding).widthIn(max = 560.dp).fillMaxWidth().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        for (pair in WaveLook.entries.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            for (look in pair) {
+                val on = look == chosen
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {
+                            role = Role.RadioButton
+                            selected = on
+                        }
+                        .tappable(pressed = 0.97f) { onSelect(look) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val shape = RoundedCornerShape(22.dp)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .clip(shape)
+                            .background(Ink.Raised)
+                            .border(if (on) 2.dp else 1.dp, if (on) Ink.Accent else Ink.Hairline, shape),
+                    ) {
+                        WaveDemo(look, on, Ink.Accent, Ink.palette.light, Ink.Raised, lite = true, Modifier.fillMaxSize())
+                        if (on) {
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).padding(10.dp).size(22.dp).background(Ink.Accent, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(AppIcons.Check, null, Modifier.size(15.dp), tint = Ink.Background) }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        waveName(look),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (on) Ink.Text else Ink.TextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
     }
 }
 

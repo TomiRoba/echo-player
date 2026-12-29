@@ -12,6 +12,8 @@ import dev.echo.player.ui.PlayerLook
 import dev.echo.player.ui.PlayerStyle
 import dev.echo.player.ui.Scenery
 import dev.echo.player.ui.ThemeMode
+import dev.echo.player.ui.WaveLook
+import dev.echo.player.ui.WaveStyle
 
 /**
  * The look, the language and your profile, remembered between launches. [init] puts them in place before
@@ -29,6 +31,7 @@ object Settings {
         // Until picked, on except on weak phones.
         Scenery.on = if (prefs.contains("liveBackground")) prefs.getBoolean("liveBackground", true) else !Scenery.weakPhone(context)
         PlayerStyle.look = PlayerLook.of(prefs.getString("playerStyle", null))
+        WaveStyle.look = WaveLook.of(prefs.getString("waveLook", null))
         Me.name = prefs.getString("profileName", null).orEmpty()
         Me.avatar = prefs.getString("avatar", null)
         Me.avatarId = prefs.getString("avatarId", null)
@@ -69,6 +72,12 @@ object Settings {
     fun setPlayerLook(context: Context, look: PlayerLook) {
         PlayerStyle.look = look
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("playerStyle", look.name).apply()
+    }
+
+    /** What burns on the "My wave" card (see ui/WaveArt.kt). */
+    fun setWaveLook(context: Context, look: WaveLook) {
+        WaveStyle.look = look
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("waveLook", look.name).apply()
     }
 
     fun setLanguage(context: Context, language: Language) {

@@ -154,12 +154,13 @@ internal fun Note(text: String) {
 
 /** The parts of settings that have a page of their own. */
 enum class SettingsSection(internal val icon: ImageVector) {
-    Look(AppIcons.Palette), Player(AppIcons.Vinyl), Sound(AppIcons.VolumeUp), Report(AppIcons.Report);
+    Look(AppIcons.Palette), Player(AppIcons.Vinyl), Wave(AppIcons.Star), Sound(AppIcons.VolumeUp), Report(AppIcons.Report);
 
     internal val title: String
         get() = when (this) {
             Look -> S.appearance
             Player -> S.playerStyle
+            Wave -> S.myWave
             Sound -> S.playback
             Report -> S.reportProblem
         }
@@ -168,6 +169,7 @@ enum class SettingsSection(internal val icon: ImageVector) {
     internal fun summary(context: android.content.Context): String? = when (this) {
         Look -> themeName(Ink.mode)
         Player -> lookName(PlayerStyle.look)
+        Wave -> waveName(WaveStyle.look)
         Sound -> S.crossfade + ": " + fadeName(Settings.crossfade(context))
         Report -> null
     }

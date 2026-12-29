@@ -44,9 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -92,50 +89,32 @@ fun Artwork(url: Any?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 8.d
     )
 }
 
-/** The signature: three bars that move only while sound is actually playing. */
+/** The signature: a small star that twinkles only while sound is actually playing. */
 @Composable
 fun LevelMeter(playing: Boolean, modifier: Modifier = Modifier, color: Color = Ink.Accent) {
     // The endless animation exists only while playing. Left running on pause it would
-    // redraw every frame to draw bars that do not move, and that costs battery.
+    // redraw every frame to draw a star that does not move, and that costs battery.
     if (playing) {
-        MovingBars(color, modifier)
+        TwinklingStar(color, modifier)
     } else {
-        Bars(color, modifier) { Resting[it] }
+        Canvas(modifier.size(20.dp)) { smallStar(color, 0.35f, 0f) }
     }
 }
 
+/** Its long and short rays reach out at their own pace. */
 @Composable
-private fun MovingBars(color: Color, modifier: Modifier) {
-    val transition = rememberInfiniteTransition(label = "meter")
-    val phases = listOf(520, 380, 450).mapIndexed { i, period ->
+private fun TwinklingStar(color: Color, modifier: Modifier) {
+    val transition = rememberInfiniteTransition(label = "star")
+    val rays = listOf(520, 380).mapIndexed { i, period ->
         transition.animateFloat(
             initialValue = 0.25f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(period, delayMillis = i * 90, easing = LinearEasing), RepeatMode.Reverse),
-            label = "bar$i",
+            label = "rays$i",
         )
     }
-    Bars(color, modifier) { phases[it].value }
+    Canvas(modifier.size(20.dp)) { smallStar(color, rays[0].value, rays[1].value) }
 }
-
-@Composable
-private fun Bars(color: Color, modifier: Modifier, level: (Int) -> Float) {
-    Canvas(modifier.size(14.dp, 12.dp)) {
-        val barWidth = size.width / 5
-        for (i in 0 until 3) {
-            val h = size.height * level(i)
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(i * barWidth * 2, size.height - h),
-                size = Size(barWidth, h),
-                cornerRadius = CornerRadius(barWidth / 2),
-            )
-        }
-    }
-}
-
-// At rest the bars keep a shape of their own, so they never read as "⋯".
-private val Resting = listOf(0.45f, 1f, 0.7f)
 
 @Composable
 fun DownloadBadge(entry: DownloadEntry?, size: Dp = 16.dp) {

@@ -251,6 +251,11 @@ abstract class Strings {
     abstract val playerStyleHint: String
     abstract val playerClassic: String
     abstract val playerVinyl: String
+    abstract val waveLookHint: String
+    abstract val waveNova: String
+    abstract val waveEclipse: String
+    abstract val waveGalaxy: String
+    abstract val waveSilk: String
     abstract val sleepTimer: String
     abstract val sleepEndOfTrack: String
     abstract val sleepOff: String

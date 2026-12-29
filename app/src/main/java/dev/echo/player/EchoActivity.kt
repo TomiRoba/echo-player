@@ -238,7 +238,7 @@ private enum class Tab(val icon: ImageVector) {
 }
 
 /** A page over the tabs; deeper pages come later in the list. */
-private enum class Page { Profile, Recap, Settings, Look, Player, Sound, Report }
+private enum class Page { Profile, Recap, Settings, Look, Player, Wave, Sound, Report }
 
 /** Something to name: a new playlist (optionally starting with a track) or an existing one. */
 private sealed interface Naming {
@@ -577,6 +577,7 @@ private fun AppRoot(
                                 page = when (it) {
                                     SettingsSection.Look -> Page.Look
                                     SettingsSection.Player -> Page.Player
+                                    SettingsSection.Wave -> Page.Wave
                                     SettingsSection.Sound -> Page.Sound
                                     SettingsSection.Report -> { reportCrash = null; Page.Report }
                                 }
@@ -584,6 +585,7 @@ private fun AppRoot(
                         )
                         Page.Look -> LookSettings(onBack = { page = Page.Settings })
                         Page.Player -> PlayerSettings(onBack = { page = Page.Settings })
+                        Page.Wave -> dev.echo.player.ui.WaveSettings(onBack = { page = Page.Settings })
                         Page.Sound -> SoundSettings(onBack = { page = Page.Settings })
                         Page.Report -> ReportScreen(
                             // Opened from the crash window or the footer, it goes back to where it came from.
