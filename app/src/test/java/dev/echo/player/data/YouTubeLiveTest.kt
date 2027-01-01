@@ -73,6 +73,31 @@ class YouTubeLiveTest {
         assertTrue("no audio could be downloaded", page.tracks.take(3).any { track -> downloads(track.id) || run { YouTube.invalidate(track.id); downloads(track.id) } })
     }
 
+    /**
+     * About three visitor ids in ten get links that refuse the player's first two megabytes, and
+     * then no song plays at all: whoever YouTube takes us for, such an id must not be kept.
+     */
+    @Test
+    fun everyVisitorGetsLinksThatServeTheWholeSong() {
+        val id = "xKpzH5bxYsk"
+        val codes = List(12) {
+            YouTube.invalidate(id) // and the visitor with it
+            val url = YouTube.audioUrl(id)
+            assertTrue("a link that stops early was kept", !YouTube.stopsEarly(url))
+            LiveNet.http.newCall(Request.Builder().url(url).header("User-Agent", OkHttpDownloader.USER_AGENT).header("Range", "bytes=0-2097151").build())
+                .execute().use { it.code }
+        }
+        assertEquals(List(12) { 206 }, codes)
+    }
+
+    @Test
+    fun knowsALinkThatStopsEarly() {
+        val base = "https://rr1.googlevideo.com/videoplayback?clen=1"
+        assertTrue(YouTube.stopsEarly("$base&fexp=51565116%2C52227522&c=VISIONOS"))
+        assertTrue(!YouTube.stopsEarly("$base&fexp=522275221"))
+        assertTrue(!YouTube.stopsEarly(base))
+    }
+
     /** Whether the first megabyte of the song comes as the app asks for it: in a ranged chunk. */
     private fun downloads(id: String): Boolean {
         val request = Request.Builder().url(YouTube.audioUrl(id))

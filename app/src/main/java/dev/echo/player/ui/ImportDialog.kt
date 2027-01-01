@@ -52,11 +52,19 @@ fun ImportDialog(
     val input = step as? ImportStep.Input
     var link by rememberSaveable(input?.link) { mutableStateOf(input?.link.orEmpty()) }
     var error by rememberSaveable(input) { mutableStateOf(input?.error) }
+    // Minutes of searching for a long list: a touch beside the dialog mustn't throw them away, and the
+    // phone mustn't fall asleep and cut the connection.
+    val busy = step is ImportStep.Opening || step is ImportStep.Matching
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(busy) {
+        view.keepScreenOn = busy
+        onDispose { view.keepScreenOn = false }
+    }
     val submit = { if (link.isNotBlank()) onStart(link.trim()) }
 
     EchoDialog(
         title = if (step is ImportStep.Finished) S.importDone else S.importTitle,
-        onDismiss = onClose,
+        onDismiss = { if (!busy) onClose() },
         buttons = {
             when (step) {
                 is ImportStep.Finished -> {

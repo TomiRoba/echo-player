@@ -115,14 +115,55 @@ class TrackMatchTest {
     }
 
     @Test
-    fun aFailingSearchIsRetriedOnceThenCountsAsNotFound() = runBlocking {
+    fun aFailingSearchIsRetriedThenCountsAsNotFound() = runBlocking {
         val calls = AtomicInteger()
         val result = matchTracks(listOf(SourceTrack("A", listOf("X"), 100), SourceTrack("B", listOf("X"), 100)), search = { q ->
             calls.incrementAndGet()
             if (q.endsWith("A")) throw java.io.IOException("reset") else listOf(yt("b", "B", "X", 100))
-        })
+        }, pausesMs = listOf(10))
         assertEquals(listOf(null, "b"), result.map { it?.id })
-        assertEquals(3, calls.get())
+        // Twice, and twice more after a pause if the other song was answered by then.
+        assertTrue("${calls.get()}", calls.get() in setOf(3, 5))
+    }
+
+    private val long = (1..2000).map { SourceTrack("Song $it", listOf("Artist"), 200) }
+    private fun answer(query: String) = query.substringAfterLast(' ').let { listOf(yt("id$it", "Song $it", "Artist", 200)) }
+
+    /** YouTube asks to slow down twice and the connection drops once: all two thousand are still found. */
+    @Test
+    fun aLongListSurvivesLimitsAndLostConnections() = runBlocking {
+        val calls = AtomicInteger()
+        val result = matchTracks(long, search = { q ->
+            when (calls.incrementAndGet()) {
+                in 500..506, in 1500..1506 -> throw ReCaptchaException("slow down", "")
+                in 1000..1012 -> throw java.io.IOException("lost")
+                else -> answer(q)
+            }
+        }, pausesMs = listOf(20, 40, 80, 160))
+        assertEquals((1..2000).map { "id$it" }, result.map { it?.id })
+    }
+
+    /** Songs known by id only are read first, through limits of the other service too; a gone one is just missing. */
+    @Test
+    fun songsKnownByIdAreReadFirst() = runBlocking {
+        val asks = AtomicInteger()
+        val result = matchTracks((1..2000).map { SourceTrack("", emptyList(), 0, "$it") }, search = ::answer, pausesMs = listOf(20, 40, 80, 160), details = { t ->
+            if (asks.incrementAndGet() in 300..306) throw ImportException(ImportException.Reason.Unavailable)
+            if (t.spotifyId == "7") throw ImportException(ImportException.Reason.NotFound)
+            SourceTrack("Song ${t.spotifyId}", listOf("Artist"), 200, t.spotifyId)
+        })
+        assertEquals((1..2000).map { if (it == 7) null else "id$it" }, result.map { it?.id })
+    }
+
+    /** The connection never comes back: that is said, instead of a playlist missing most of its songs. */
+    @Test
+    fun aConnectionLostForGoodStopsALongList() = runBlocking {
+        val calls = AtomicInteger()
+        val error = runCatching {
+            matchTracks(long, search = { q -> if (calls.incrementAndGet() > 700) throw java.io.IOException("lost") else answer(q) }, pausesMs = listOf(5, 10))
+        }.exceptionOrNull()
+        assertTrue("$error", error is java.io.IOException)
+        assertTrue("${calls.get()}", calls.get() < 800)
     }
 
     @Test

@@ -324,14 +324,41 @@ object YouTube {
      * The audio streams from the one answer that carries them: the visionOS player request, as
      * NewPipe makes it, but with the visitor id kept and only the needed parts of the answer
      * asked for ($fields), a few KB instead of tens on a slow connection. A stale visitor id is
-     * replaced once. Null when the answer isn't what's expected, and the full lookup takes over.
+     * replaced once, and one whose links stop early ([stopsEarly]) until a good one comes. Null when
+     * the answer isn't what's expected, and the full lookup takes over.
      */
     private fun quickFormats(id: String): Formats? {
-        val cached = visitor != null
-        quickFormats(id, visitorData())?.let { return it }
-        if (!cached) return null
-        visitor = null
-        return quickFormats(id, visitorData())
+        var cached = visitor != null
+        var found: Formats? = null
+        repeat(VISITOR_TRIES) {
+            val mine = visitorData()
+            val answer = quickFormats(id, mine)
+            if (answer != null && answer.list.none { stopsEarly(it.url) }) return answer
+            found = answer ?: found
+            forgetVisitor(mine)
+            // Refused with an id fresh from YouTube: it's about the video, another id won't help.
+            if (answer == null && !cached) return found
+            cached = false
+        }
+        return found
+    }
+
+    /** Ids asked for at most, looking for one whose links serve whole songs; about 7 in 10 do. */
+    private const val VISITOR_TRIES = 6
+
+    private fun forgetVisitor(data: String) {
+        if (visitor?.first == data) visitor = null
+    }
+
+    /**
+     * True for a link that answers 403 to any range ending past about the first minute of the audio,
+     * so to the very first piece the player asks for. YouTube marks them with experiment 52227522 in
+     * `fexp`. It goes by the visitor id: with an unlucky one no song plays at all, with another
+     * they all do (7 ids of 24 were unlucky on 2027-01-01).
+     */
+    internal fun stopsEarly(url: String): Boolean {
+        val fexp = Regex("[?&]fexp=([^&]*)").find(url)?.groupValues?.get(1) ?: return false
+        return java.net.URLDecoder.decode(fexp, "UTF-8").split(',').any { it == "52227522" }
     }
 
     private fun quickFormats(id: String, visitorData: String): Formats? {
@@ -397,8 +424,10 @@ object YouTube {
         runCatching { onLoudness(id, said.getDouble("loudnessDb").toFloat()) }
     }
 
+    /** The links of [id] didn't work: the next lookup gets new ones, as a new visitor. */
     fun invalidate(id: String) {
         formats.remove(id)
+        visitor = null
     }
 
     /** Longer than this isn't a song: it's left out of search, mixes and the wave. */

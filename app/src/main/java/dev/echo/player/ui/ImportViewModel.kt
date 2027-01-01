@@ -2,17 +2,13 @@ package dev.echo.player.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import dev.echo.player.EchoApp
-import dev.echo.player.Journal
 import dev.echo.player.data.ImportException
 import dev.echo.player.data.ImportLink
-import dev.echo.player.data.ImportSources
 import dev.echo.player.data.SourcePlaylist
 import dev.echo.player.data.SourceTrack
 import dev.echo.player.data.Track
-import dev.echo.player.data.YouTube
 import dev.echo.player.data.matchTracks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -63,10 +59,23 @@ class PlaylistImporter(
     private val search: (String) -> List<Track>,
     private val create: (name: String, tracks: List<Track>) -> String,
     private val log: (String) -> Unit = {},
+    /** Reads a song of which the playlist gave only the id. */
+    private val details: (SourceTrack) -> SourceTrack = { it },
 ) {
     private val _step = MutableStateFlow<ImportStep>(ImportStep.Closed)
     val step: StateFlow<ImportStep> = _step.asStateFlow()
     private var job: Job? = null
+    /** Songs looked up already, by query: an import that was stopped and started again goes on from there. */
+    private val known = java.util.concurrent.ConcurrentHashMap<String, List<Track>>()
+
+    private val read = java.util.concurrent.ConcurrentHashMap<String, SourceTrack>()
+
+    private fun detailsOf(track: SourceTrack): SourceTrack {
+        val id = track.spotifyId ?: return track
+        return read[id] ?: details(track).also { read[id] = it }
+    }
+
+    private fun lookUp(query: String): List<Track> = known[query] ?: search(query).also { known[query] = it }
 
     /** Shows the dialog waiting for a link, [link] already in the field. */
     fun open(link: String = "") {
@@ -87,7 +96,7 @@ class PlaylistImporter(
                 val source = withContext(Dispatchers.IO) { runInterruptible { load(parsed) } }
                 val name = source.name.ifBlank { S.importTitle }
                 _step.value = ImportStep.Matching(name, source.tracks.size, 0, 0)
-                val matches = matchTracks(source.tracks, search) { done, found ->
+                val matches = matchTracks(source.tracks, ::lookUp, details = ::detailsOf) { done, found ->
                     // Progress comes from the search threads, out of order: never step back.
                     _step.update { s -> if (s is ImportStep.Matching && done > s.done) s.copy(done = done, found = found) else s }
                 }
@@ -104,9 +113,11 @@ class PlaylistImporter(
                     name = name,
                     found = tracks.size,
                     total = source.tracks.size,
-                    missing = source.tracks.filterIndexed { i, _ -> matches[i] == null },
+                    missing = source.tracks.filterIndexed { i, _ -> matches[i] == null }.map { read[it.spotifyId ?: ""] ?: it },
                     sourceTotal = source.total,
                 )
+                known.clear()
+                read.clear()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -131,17 +142,8 @@ class PlaylistImporter(
     }
 }
 
-/** Holds the import for the screen, so it keeps going while the phone turns. */
+/** The app's one import. It lives as long as Echo does: a long one goes on with the screen closed. */
 @UnstableApi
 class ImportViewModel(app: Application) : AndroidViewModel(app) {
-    private val echo = app as EchoApp
-
-    val importer = PlaylistImporter(
-        scope = viewModelScope,
-        load = { link -> ImportSources.load(link, echo.http) },
-        search = { query -> YouTube.search(query).tracks },
-        // Through the library like any other playlist, so it syncs with the account too.
-        create = { name, tracks -> echo.library.createPlaylist(name, tracks) },
-        log = Journal::log,
-    )
+    val importer = (app as EchoApp).importer
 }

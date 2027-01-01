@@ -20,12 +20,14 @@ import dev.echo.player.data.toTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
@@ -57,6 +59,7 @@ class Downloads(private val app: EchoApp, upstream: DataSource.Factory) {
     private val _entries = MutableStateFlow<Map<String, DownloadEntry>>(emptyMap())
     /** By track id, newest first. */
     val entries: StateFlow<Map<String, DownloadEntry>> = _entries.asStateFlow()
+    private val changed = Channel<Unit>(Channel.CONFLATED)
 
     init {
         manager.addListener(object : DownloadManager.Listener {
@@ -64,8 +67,16 @@ class Downloads(private val app: EchoApp, upstream: DataSource.Factory) {
             override fun onDownloadRemoved(manager: DownloadManager, download: Download) = refresh()
             override fun onInitialized(manager: DownloadManager) = refresh()
         })
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        // Two thousand songs put on at once change two thousand times: the list is read once for all of it.
+        scope.launch {
+            for (x in changed) {
+                read()
+                delay(300)
+            }
+        }
         // Progress isn't pushed, so poll while something is downloading.
-        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+        scope.launch {
             while (isActive) {
                 delay(1000)
                 if (manager.currentDownloads.any { it.state == Download.STATE_DOWNLOADING }) refresh()
@@ -73,14 +84,22 @@ class Downloads(private val app: EchoApp, upstream: DataSource.Factory) {
         }
     }
 
+    private fun request(track: Track) = DownloadRequest.Builder(track.id, Media.uriFor(track.id, best = true))
+        .setCustomCacheKey(track.id)
+        .setData(track.toJson().toString().toByteArray())
+        .build()
+
+    /** Any number of tracks: the first wakes the service, the rest go straight to the manager. */
+    fun download(tracks: List<Track>) {
+        val wanted = tracks.filterNot { LocalTracks.isLocal(it.id) }
+        download(wanted.firstOrNull() ?: return)
+        wanted.drop(1).forEach { manager.addDownload(request(it)) }
+    }
+
     fun download(track: Track) {
         // A file of this phone is here already.
         if (LocalTracks.isLocal(track.id)) return
-        val request = DownloadRequest.Builder(track.id, Media.uriFor(track.id, best = true))
-            .setCustomCacheKey(track.id)
-            .setData(track.toJson().toString().toByteArray())
-            .build()
-        DownloadService.sendAddDownload(app, EchoDownloadService::class.java, request, false)
+        DownloadService.sendAddDownload(app, EchoDownloadService::class.java, request(track), false)
     }
 
     fun remove(id: String) {
@@ -88,17 +107,29 @@ class Downloads(private val app: EchoApp, upstream: DataSource.Factory) {
     }
 
     private fun refresh() {
+        changed.trySend(Unit)
+    }
+
+    /** The song of each download, read from its record once. */
+    private val tracks = java.util.concurrent.ConcurrentHashMap<String, Track>()
+
+    private suspend fun read() {
+        val current = manager.currentDownloads.associateBy { it.request.id }
+        _entries.value = withContext(Dispatchers.IO) { runCatching { list(current) }.getOrNull() } ?: return
+    }
+
+    private fun list(current: Map<String, Download>): Map<String, DownloadEntry> {
         val downloads = mutableListOf<Download>()
         manager.downloadIndex.getDownloads().use { cursor ->
             while (cursor.moveToNext()) downloads += cursor.download
         }
-        val current = manager.currentDownloads.associateBy { it.request.id }
-        _entries.value = downloads
+        return downloads
             .map { current[it.request.id] ?: it }
             .filter { it.state != Download.STATE_REMOVING }
             .sortedByDescending { it.startTimeMs }
             .mapNotNull { d ->
-                val track = runCatching { JSONObject(String(d.request.data)).toTrack() }.getOrNull()
+                val track = tracks[d.request.id]
+                    ?: runCatching { JSONObject(String(d.request.data)).toTrack() }.getOrNull()?.also { tracks[d.request.id] = it }
                 track?.let { d.request.id to DownloadEntry(it, d.state, d.percentDownloaded) }
             }
             .toMap()

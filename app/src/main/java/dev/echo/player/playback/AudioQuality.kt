@@ -24,19 +24,38 @@ object AudioQuality {
     /** Downloads ask for this (`?best=1` on the item's link): kept for good, so quality first. */
     const val BEST_PARAM = "best"
 
-    fun pick(app: EchoApp, id: String, best: Boolean): YouTube.AudioChoice {
+    /**
+     * Picked moments ago. A song is asked for twice almost at once, by the player and by whoever
+     * prepares it ahead, before a byte of it is saved: both must get the same stream, since their
+     * bytes land in one place.
+     */
+    private val justPicked = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
+    private const val JUST_MS = 60_000L
+
+    /** What was saved of [id] is thrown away, and so is the choice of its stream. */
+    fun forget(app: EchoApp, id: String) {
+        justPicked.remove(id)
+        runCatching { app.audioCache.removeResource(id) }
+    }
+
+    /** [now]: the stream being read already, when its link stopped working halfway. */
+    fun pick(app: EchoApp, id: String, best: Boolean, now: Int? = null): YouTube.AudioChoice {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = app.audioCache.getCachedSpans(id).isNotEmpty() ||
             app.downloads.cache.getCachedSpans(id).isNotEmpty()
         // Saved before streams were picked by speed: that was always the best one.
-        val keep = if (saved) prefs.getInt(id, YouTube.BEST) else null
+        val keep = now ?: if (saved) prefs.getInt(id, YouTube.BEST)
+            else if (best) null
+            else justPicked[id]?.takeIf { System.currentTimeMillis() - it.second < JUST_MS }?.first
         val speed = DefaultBandwidthMeter.getSingletonInstance(app).bitrateEstimate
         val budget = if (best) Int.MAX_VALUE else (speed * SHARE).toLong().coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
         val choice = YouTube.audio(id, budget, keep)
+        if (now != null && now != choice.itag) throw java.io.IOException("YouTube no longer offers stream $now of $id")
         if (keep != null && keep != YouTube.BEST && keep != choice.itag) {
             // YouTube no longer offers what was saved; those bytes would be noise in the new stream.
             runCatching { app.audioCache.removeResource(id) }
         }
+        if (!best) justPicked[id] = choice.itag to System.currentTimeMillis()
         if (keep != choice.itag) prefs.edit().putInt(id, choice.itag).apply()
         Journal.log("звук: $id itag=${choice.itag}, скорость ~${speed / 1000} кбит/с")
         return choice

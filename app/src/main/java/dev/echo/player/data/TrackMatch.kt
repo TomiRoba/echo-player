@@ -6,9 +6,18 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** A track as another service lists it: what we look for on YouTube Music. */
-data class SourceTrack(val title: String, val artists: List<String>, val durationSec: Long) {
+data class SourceTrack(
+    val title: String,
+    val artists: List<String>,
+    val durationSec: Long,
+    /** Its id in Spotify, when a long list gave only that: the rest is read later ([ImportSources.spotifyTrack]). */
+    val spotifyId: String? = null,
+) {
+    /** Only the id is known so far. */
+    val bare: Boolean get() = spotifyId != null && title.isEmpty()
+
     /** "Artist, Other — Title", for the list of what was not found. */
-    val label: String get() = if (artists.isEmpty()) title else "${artists.joinToString(", ")} — $title"
+    val label: String get() = if (bare) "open.spotify.com/track/$spotifyId" else if (artists.isEmpty()) title else "${artists.joinToString(", ")} — $title"
 }
 
 /**

@@ -75,11 +75,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            refresh(clearError = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || player.isPlaying)
+            refresh(
+                clearError = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || player.isPlaying,
+                queueChanged = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION),
+            )
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            _state.update { it.copy(error = S.cantPlay) }
+            _state.update { it.copy(error = if (dev.echo.player.playback.Recovery.offline(error)) S.noConnection else S.cantPlay) }
         }
     }
 
@@ -124,9 +127,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun refresh(clearError: Boolean) {
+    /** A queue may be thousands of tracks long: it is read again only when it changed. */
+    private fun refresh(clearError: Boolean, queueChanged: Boolean = true) {
         val c = controller ?: return
-        val queue = List(c.mediaItemCount) { c.getMediaItemAt(it) }
+        val queue = _state.value.queue.takeIf { !queueChanged && it.size == c.mediaItemCount }
+            ?: List(c.mediaItemCount) { c.getMediaItemAt(it) }
         _state.update {
             it.copy(
                 queue = queue,

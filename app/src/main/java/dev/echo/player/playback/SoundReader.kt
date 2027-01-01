@@ -145,7 +145,7 @@ class SoundReader(private val app: EchoApp) {
 
     private fun download(url: String, file: File, check: () -> Unit) {
         val http = OkHttpDataSource.Factory(app.http).setUserAgent(OkHttpDownloader.USER_AGENT)
-        val source = ChunkedDataSource.Factory(http).createDataSource()
+        val source = ChunkedDataSource.Factory(http) { address, _ -> address }.createDataSource()
         try {
             val length = source.open(DataSpec(Uri.parse(url)))
             var total = 0L

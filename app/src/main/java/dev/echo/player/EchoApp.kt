@@ -5,7 +5,6 @@ import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -72,16 +71,23 @@ class EchoApp : Application() {
             .readTimeout(10, TimeUnit.SECONDS)
             .build()
         val http = OkHttpDataSource.Factory(streaming).setUserAgent(OkHttpDownloader.USER_AGENT)
-        ResolvingDataSource.Factory(ChunkedDataSource.Factory(http)) { spec ->
-            val id = Media.videoId(spec.uri) ?: return@Factory spec
+        ChunkedDataSource.Factory(http) { address, failed ->
+            val id = Media.videoId(address) ?: return@Factory address
             val url = try {
-                AudioQuality.pick(this, id, best = spec.uri.getQueryParameter(AudioQuality.BEST_PARAM) != null).url
+                if (failed != null) {
+                    Journal.log("звук: $id ссылка перестала работать, беру новую")
+                    YouTube.invalidate(id)
+                }
+                AudioQuality.pick(
+                    this, id, best = address.getQueryParameter(AudioQuality.BEST_PARAM) != null,
+                    now = failed?.getQueryParameter("itag")?.toIntOrNull(),
+                ).url
             } catch (e: IOException) {
                 throw e
             } catch (e: Exception) {
                 throw IOException("Не удалось получить аудио для $id", e)
             }
-            spec.withUri(android.net.Uri.parse(url))
+            android.net.Uri.parse(url)
         }
     }
 
@@ -113,6 +119,19 @@ class EchoApp : Application() {
     val artistMores by lazy { ArtistMores(http, YouTube::clips) }
     val artists by lazy {
         Artists(appScope, Catalog(http), search = { YouTube.search(it).tracks }, known = MatchCache(File(cacheDir, "matches.json")))
+    }
+
+    /** Copies playlists from other services. */
+    val importer by lazy {
+        dev.echo.player.ui.PlaylistImporter(
+            scope = appScope,
+            load = { link -> dev.echo.player.data.ImportSources.load(link, http) },
+            search = { query -> YouTube.search(query).tracks },
+            // Through the library like any other playlist, so it syncs with the account too.
+            create = { name, tracks -> library.createPlaylist(name, tracks) },
+            log = Journal::log,
+            details = { track -> track.spotifyId?.let { dev.echo.player.data.ImportSources.spotifyTrack(it, http) } ?: track },
+        )
     }
 
     private val supabase by lazy { Supabase(http) }

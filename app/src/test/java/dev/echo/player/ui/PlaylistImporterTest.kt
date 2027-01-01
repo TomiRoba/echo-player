@@ -142,6 +142,29 @@ class PlaylistImporterTest {
     }
 
     @Test
+    fun startedAgainAStoppedImportGoesOnFromWhereItWas() {
+        val long = SourcePlaylist("Много", (1..2000).map { SourceTrack("Song $it", listOf("A"), 100) }, 2000)
+        val asked = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        var created: List<Track>? = null
+        val importer = PlaylistImporter(
+            scope,
+            { long },
+            { q -> Thread.sleep(1); listOf(Track(q, q.removePrefix("A "), "A", 100, null)).also { asked += q } },
+            { _, tracks -> created = tracks; "id" },
+        )
+        val link = "https://open.spotify.com/album/4LH4d3cOWNNsVw41Gqt2kv"
+        importer.start(link)
+        importer.waitFor { it is ImportStep.Matching && it.done > 300 }
+        importer.close()
+        assertNull(created)
+        importer.start(link)
+        importer.waitFor(30_000) { it is ImportStep.Finished }
+        assertEquals(2000, created?.size)
+        // Only the few searches cut off in the middle may be asked twice.
+        assertTrue("${asked.size}", asked.size <= 2008)
+    }
+
+    @Test
     fun progressNeverStepsBack() {
         val many = SourcePlaylist("Много", (1..12).map { SourceTrack("Song $it", listOf("A"), 100) }, 12)
         val importer = PlaylistImporter(

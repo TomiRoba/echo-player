@@ -53,7 +53,7 @@ class CollectionViewModel(app: Application) : AndroidViewModel(app) {
     /** Returns how many downloads were started. */
     fun downloadAll(tracks: List<Track>): Int {
         val missing = tracks.filter { !LocalTracks.isLocal(it.id) }.filter { downloads.value[it.id]?.let { d -> d.failed } ?: true }
-        missing.forEach(echo.downloads::download)
+        echo.downloads.download(missing)
         return missing.size
     }
 }

@@ -33,7 +33,7 @@ Nine themes, a spinning record, synced lyrics and music without the internet.
 - 🎤 **Synced lyrics**: the words light up one by one, for sped up and slowed versions too.
 - ⬇️ **Offline downloads**: one song or all favorites at once.
 - 🎨 **Nine themes**, seven of them with a living background, and an app icon for each.
-- 📥 **Playlist import** by link from Spotify and Yandex Music.
+- 📥 **Playlist import** by link from Spotify and Yandex Music, thousands of songs at once.
 - 🔀 Crossfade and a sleep timer.
 - 📊 **Month in review**: hours, artists and songs, counted on your phone.
 - 🔄 Favorites and playlists in sync with [Windows](https://github.com/TomiRoba/echo-desktop), if you sign in.
@@ -57,7 +57,7 @@ Black and white by default: on pure black or, in the light theme, on white. The 
 - Plays in the background. Controls work from the notification shade, the lock screen and headphone buttons. Disconnecting headphones pauses the music.
 - The last ~512 MB of what you listened to is cached, so replaying a track doesn't download it again.
 - Favorites: the heart in the player or "Add to favorites" in the track menu. In favorites and playlists you can hold a track and drag it to another place.
-- Playlists: the "Library" tab → "New playlist". Swipe sideways to go between playlists, favorites and downloads. Add tracks from the track menu or with a button in the player. You can bring a playlist over from Spotify or Yandex Music: choose "Import from link" in the new playlist window, and Echo will find each song on YouTube Music by title, artist and duration and tell you what it could not find. Inside a playlist you can play, shuffle, rename, download everything, delete the playlist or remove a track.
+- Playlists: the "Library" tab → "New playlist". Swipe sideways to go between playlists, favorites and downloads. Add tracks from the track menu or with a button in the player. You can bring a playlist over from Spotify or Yandex Music: choose "Import from link" in the new playlist window, and Echo will find each song on YouTube Music by title, artist and duration and tell you what it could not find. Long playlists come whole: two thousand songs take about six minutes, and a stopped import goes on from where it was while Echo stays open. Inside a playlist you can play, shuffle, rename, download everything, delete the playlist or remove a track.
 - Offline downloads: from the track menu, with a button in the player, or all favorites at once. Downloaded tracks play without internet and are never deleted by themselves.
 - "My wave" on the home screen: an endless stream of similar tracks (YouTube recommendations) based on your favorites and what you listen to the end. Anything you skip in the first 30 seconds is not offered again. When 3 tracks are left in the queue, or you scroll the queue almost to the end, the wave loads more by itself (up to 300 ahead). The card has four looks to choose from in the settings: Supernova (a star whose rays are the equalizer), Eclipse, Galaxy and Silk. They move to the sound of the track (no microphone permission needed), burst when music starts and rest on pause.
 - A wave from any track: "Start a wave from this" in its "⋯" menu plays it right away and goes on endlessly with music like it. It starts from that track's own mix, then also follows what you listen to and don't skip. The player and the queue show "Wave: <track>".

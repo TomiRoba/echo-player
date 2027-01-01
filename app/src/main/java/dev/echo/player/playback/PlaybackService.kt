@@ -110,7 +110,7 @@ class PlaybackService : MediaSessionService() {
         prefetch = Prefetch(app, scope) { active }
         heard = HeardMeter(SystemClock::elapsedRealtime) { track, ms -> app.library.recordHeard(track, ms) }
         val listeners = listOf(
-            JournalListener, RecoveryListener { active }, taste, wave, prefetch, SleepListener(app, taste),
+            JournalListener, RecoveryListener(app, scope) { active }, taste, wave, prefetch, SleepListener(app, taste),
             HeardListener(scope, { active }, heard),
             // What YouTube said nothing of (tracks downloaded by an older Echo, music files) is measured.
             LoudnessKeeper(app, scope) { active },
@@ -250,26 +250,57 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
-     * A stream URL can expire or get rejected mid-queue. Retry each track once with a fresh URL,
-     * then skip to the next one instead of stopping the whole queue.
+     * A stream can be refused or the connection lost mid-queue: [Recovery] decides whether to wait,
+     * try the track again or pass it over.
      */
-    private class RecoveryListener(private val active: () -> ExoPlayer) : Player.Listener {
+    private class RecoveryListener(
+        private val app: EchoApp,
+        private val scope: CoroutineScope,
+        private val active: () -> ExoPlayer,
+    ) : Player.Listener {
         private val player get() = active()
-        private var retriedId: String? = null
+        private val recovery = Recovery()
+        private var waiting: kotlinx.coroutines.Job? = null
+        private var sounding: kotlinx.coroutines.Job? = null
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            sounding?.cancel()
+            if (isPlaying) sounding = scope.launch {
+                // A moment of sound before the next failure isn't playing yet.
+                kotlinx.coroutines.delay(3_000)
+                recovery.playing()
+            }
+        }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (mediaItem?.mediaId != retriedId) retriedId = null
+            waiting?.cancel()
         }
 
         override fun onPlayerError(error: PlaybackException) {
             val id = player.currentMediaItem?.mediaId ?: return
-            if (retriedId != id) {
-                retriedId = id
-                dev.echo.player.data.YouTube.invalidate(id)
-                player.prepare()
-            } else if (player.hasNextMediaItem()) {
-                player.seekToNextMediaItem()
-                player.prepare()
+            val offline = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT || Recovery.offline(error)
+            // Paused: nobody is waiting for it, and play tries again by itself.
+            if (!player.playWhenReady) return
+            val step = recovery.failed(id, offline && !dev.echo.player.data.LocalTracks.isLocal(id))
+            Journal.log("плеер: $id ${if (offline) "нет связи" else "не играет"} → $step")
+            waiting?.cancel()
+            when (step) {
+                is Recovery.Step.Again -> {
+                    if (!offline) dev.echo.player.data.YouTube.invalidate(id)
+                    waiting = scope.launch {
+                        // Only what was saved on the way: a download is the listener's own.
+                        if (step.forgetSaved) kotlinx.coroutines.withContext(Dispatchers.IO) { AudioQuality.forget(app, id) }
+                        kotlinx.coroutines.delay(step.delayMs)
+                        if (player.currentMediaItem?.mediaId == id && player.playWhenReady && player.playbackState == Player.STATE_IDLE) player.prepare()
+                    }
+                }
+                Recovery.Step.Next -> if (player.hasNextMediaItem()) {
+                    player.seekToNextMediaItem()
+                    player.prepare()
+                }
+                // The error stays on the screen; play tries again.
+                Recovery.Step.Stop -> player.pause()
             }
         }
     }

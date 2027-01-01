@@ -106,6 +106,25 @@ class ImportSourcesTest {
         assertEquals(listOf("First"), ImportSources.load(yandex, half).tracks.map { it.title })
     }
 
+    /** Two thousand songs listed by id only, and every other batch stumbles once: all of them come, in order. */
+    @Test
+    fun aLongYandexListComesWhole() {
+        val batches = mutableMapOf<String, Int>()
+        val http = fakeHttp { request ->
+            if (request.method == "GET") {
+                fakeResponse(request, 200, """{"result":{"title":"P","trackCount":2000,"tracks":[${(1..2000).joinToString(",") { """{"id":$it}""" }}]}}""")
+            } else {
+                val ids = (request.body as FormBody).value(0)
+                val times = batches.merge(ids, 1, Int::plus)!!
+                if (times == 1 && batches.size % 2 == 0) fakeResponse(request, 502, "")
+                else fakeResponse(request, 200, """{"result":[${ids.split(",").joinToString(",") { """{"id":"$it","title":"Song $it","durationMs":1000}""" }}]}""")
+            }
+        }
+        val list = ImportSources.load(yandex, http)
+        assertEquals((1..2000).map { "Song $it" }, list.tracks.map { it.title })
+        assertEquals(20, batches.size)
+    }
+
     /** The embed stops at a hundred: the full page says how many are left behind, if it can be read. */
     @Test
     fun aLongSpotifyListSaysHowLongItIs() {
@@ -116,6 +135,33 @@ class ImportSourcesTest {
         assertEquals(100, ImportSources.load(spotify, http(500)).total)
         val short = fakeHttp { check("/embed/" in it.url.encodedPath); fakeResponse(it, 200, embed(3)) }
         assertEquals(3, ImportSources.load(spotify, short).total)
+    }
+
+    /** Two thousand songs: the embed names a hundred, Spotify's own list gives the ids of all, in order. */
+    @Test
+    fun aLongSpotifyListComesWhole() {
+        val named = (1..100).joinToString(",") { """{"title":"Song $it","subtitle":"A","duration":180000,"uri":"spotify:track:id$it","entityType":"track"}""" }
+        val page = """<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"state":{"settings":{"session":{"accessToken":"guest"}},"data":{"entity":{"name":"P","trackList":[$named]}}}}}}</script>"""
+        val items = ((1..2000).map { "spotify:track:id$it" } + "spotify:episode:e" + "spotify:local:Some+One::My+Song:200")
+            .joinToString(",") { """{"uri":"$it"}""" }
+        val http = fakeHttp { r ->
+            when {
+                r.url.host == "spclient.wg.spotify.com" -> {
+                    assertEquals("Bearer guest", r.header("Authorization"))
+                    fakeResponse(r, 200, """{"length":2002,"contents":{"items":[$items]}}""")
+                }
+                "/embed/track/" in r.url.encodedPath -> fakeResponse(r, 200, """<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"state":{"data":{"entity":{"name":"Late","artists":[{"name":"B"},{"name":"C"}],"duration":208186}}}}}}</script>""")
+                else -> fakeResponse(r, 200, page)
+            }
+        }
+        val list = ImportSources.load(spotify, http)
+        assertEquals(2001, list.tracks.size)
+        assertEquals(2001, list.total)
+        assertEquals("Song 100", list.tracks[99].title)
+        assertEquals((101..2000).map { "id$it" }, list.tracks.subList(100, 2000).map { it.spotifyId })
+        assertEquals(true, list.tracks[100].bare)
+        assertEquals(SourceTrack("My Song", listOf("Some One"), 200), list.tracks[2000])
+        assertEquals(SourceTrack("Late", listOf("B", "C"), 208, "id101"), ImportSources.spotifyTrack("id101", http))
     }
 
     @Test
