@@ -10,11 +10,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.echo.player"
+        // A build to try beside the installed Echo: -PechoId=dev.echo.player.trial
+        applicationId = providers.gradleProperty("echoId").getOrElse("dev.echo.player")
         minSdk = 26
         targetSdk = 37
-        versionCode = 41
-        versionName = "1.0.40"
+        versionCode = 42
+        versionName = "1.0.41"
     }
 
     buildTypes {

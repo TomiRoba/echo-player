@@ -185,7 +185,58 @@ class LyricsTest {
     fun picksTheRecordingOfTheSameLength() {
         val near = rec("Midnight City", "M83", 241.0)
         val far = rec("Midnight City", "M83", 260.0)
-        assertEquals(near, LyricsMatch.best(listOf(far, near), LyricsQuery("Midnight City", "M83"), 243))
+        assertEquals(near.copy(apart = true), LyricsMatch.best(listOf(far, near), LyricsQuery("Midnight City", "M83"), 243))
+    }
+
+    /** An entry of the video's length with the album's times is common: the lengths of the others give it away. */
+    @Test
+    fun tellsAMusicVideoByTheUsualLength() {
+        val query = LyricsQuery("Mockingbird", "Eminem")
+        val entries = listOf(251.0, 250.8, 251.0, 255.0, 257.0).map { rec("Mockingbird", "Eminem", it) }
+        assertTrue(LyricsMatch.otherCut(entries, query, 257))
+        assertFalse(LyricsMatch.otherCut(entries, query, 251))
+        assertFalse(LyricsMatch.otherCut(entries.takeLast(1), query, 251))
+    }
+
+    /** A slow first source doesn't keep the words of the second waiting, and the plain ones are there at once. */
+    @Test(timeout = 10_000)
+    fun showsWordsBeforeASlowSourceAnswers() {
+        val plain = Lyrics.Plain(listOf("words"))
+        val synced = Lyrics.Synced(listOf(LyricLine(1000, "words")))
+        val shown = java.util.concurrent.CountDownLatch(1)
+        val early = java.util.Collections.synchronizedList(mutableListOf<Lyrics>())
+        // The first one answers only once the words of the second are on the screen.
+        val found = lyricsSoon({ _, show -> show(plain); shown.await(); Lyrics.None }, { while (early.isEmpty()) Thread.sleep(5); synced })(kukushka) {
+            early += it
+            if (it == synced) shown.countDown()
+        }
+        assertEquals(synced, found)
+        assertEquals(listOf(plain, synced), early)
+    }
+
+    /** NetEase's own format: every word has its time, also one that comes in pieces; a long silence is a pause. */
+    @Test
+    fun readsTheTimeOfEveryWord() {
+        val text = "{\"t\":0,\"c\":[]}\n[1000,900](1000,200,0)One (1200,100,0)two(1300,50,0)'s (1400,500,0)three\n[9000,500](9000,500,0)夜(9200,300,0)空"
+        val lines = Lrc.parseWords(text)
+        assertEquals(listOf("One two's three", "", "夜空"), lines.map { it.text })
+        assertEquals(listOf(1000L, 1200L, 1400L), lines[0].words)
+        assertEquals(listOf(9000L, 9200L), lines[2].words)
+        assertEquals(lines, Lrc.parse(Lrc.write(lines)))
+    }
+
+    /** Words of the same recording take the place of the lines; of another one they don't. */
+    @Test
+    fun takesTheTimesOfWordsFromTheSecondSource() {
+        fun lines(vararg at: Long, words: Boolean) = Lyrics.Synced(at.mapIndexed { i, t -> LyricLine(t, "line$i goes on", if (words) listOf(t, t + 200, t + 400) else null) })
+        val first = lines(1000, 3000, 5000, 7000, 9000, words = false)
+        val near = lines(1100, 3050, 5000, 7200, 9100, words = true)
+        assertEquals(near, lyricsFrom({ first }, { near })(kukushka))
+        assertEquals(near.copy(apart = true), lyricsFrom({ first.copy(apart = true) }, { near })(kukushka))
+        val late = lines(3000, 5000, 7000, 9000, 11000, words = true)
+        assertEquals(lines(1000, 3000, 5000, 7000, 9000, words = true), lyricsFrom({ first }, { late })(kukushka))
+        assertEquals(first, lyricsFrom({ first }, { lines(1000, 9000, 12000, 30000, 41000, words = true) })(kukushka))
+        assertEquals(first, lyricsFrom({ first }, { throw IOException() })(kukushka))
     }
 
     @Test
@@ -269,7 +320,7 @@ class LyricsTest {
     @Test
     fun matchesArtistsInTitlesFeaturesAndUnknownLengths() {
         val kino = rec("Кино - Кукушка", "Кино", 399.0)
-        assertEquals(kino, LyricsMatch.best(listOf(kino), LyricsQuery("Кукушка", "Кино"), 397))
+        assertEquals(kino.copy(apart = true), LyricsMatch.best(listOf(kino), LyricsQuery("Кукушка", "Кино"), 397))
         val lucky = rec("Get Lucky", "Daft Punk feat. Pharrell Williams", 248.0)
         assertEquals(lucky, LyricsMatch.best(listOf(lucky), LyricsQuery("Get Lucky", "Daft Punk"), 248))
         assertEquals(lucky, LyricsMatch.best(listOf(lucky), LyricsQuery("Get Lucky", "Daft Punk"), 0))
@@ -290,7 +341,7 @@ class LyricsTest {
     fun asksForTheExactTrackFirst() {
         val server = FakeServer { """{"trackName":"Кукушка","artistName":"Кино","duration":398,"instrumental":false,"plainLyrics":"a\nb","syncedLyrics":"[00:01.00]a\n[00:02.00]b"}""" }
         assertEquals(Lyrics.Synced(listOf(LyricLine(1000, "a"), LyricLine(2000, "b"))), server.lib.lyrics(kukushka))
-        val url = server.asked.single()
+        val url = server.asked.first()
         assertEquals("/api/get", url.encodedPath)
         assertEquals("Кукушка", url.queryParameter("track_name"))
         assertEquals("Кино", url.queryParameter("artist_name"))

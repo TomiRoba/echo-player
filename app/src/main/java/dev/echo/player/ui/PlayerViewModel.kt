@@ -51,6 +51,12 @@ data class PlayerUiState(
     val current: MediaItem? get() = queue.getOrNull(index)
 }
 
+/** What a press of the play button does; kept pure for tests. */
+internal object Pressed {
+    fun pauses(playWhenReady: Boolean, state: Int): Boolean =
+        playWhenReady && (state == Player.STATE_READY || state == Player.STATE_BUFFERING)
+}
+
 /** The UI's handle on the playback service. */
 @UnstableApi
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
@@ -137,7 +143,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 queue = queue,
                 index = if (queue.isEmpty()) -1 else c.currentMediaItemIndex,
                 isPlaying = c.isPlaying,
-                isBuffering = c.playbackState == Player.STATE_BUFFERING,
+                // Paused while it loads, it isn't about to play: the button shows that too.
+                isBuffering = c.playbackState == Player.STATE_BUFFERING && c.playWhenReady,
                 positionMs = c.currentPosition,
                 durationMs = duration(c),
                 shuffle = c.shuffleModeEnabled,
@@ -309,7 +316,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun pause() = withController { it.pause() }
 
     fun togglePlay() = withController {
-        if (it.isPlaying) {
+        // By what was asked for, not by what sounds: a track still loading has to be paused too,
+        // or it starts after the press.
+        if (Pressed.pauses(it.playWhenReady, it.playbackState)) {
             it.pause()
         } else {
             if (it.playbackState == Player.STATE_IDLE) it.prepare()

@@ -1,5 +1,9 @@
 package dev.echo.player.ui
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -47,7 +51,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,13 +65,16 @@ import kotlinx.coroutines.delay
 /** Words instead of the cover in the full player (a toggle, kept for the session). */
 object LyricsView {
     var shown by mutableStateOf(false)
+
+    /** The line sung now, or -1: what moves behind the words follows it. */
+    internal var line by mutableIntStateOf(-1)
 }
 
 /**
  * Lines are lit this much before their time: the position reaches the screen a moment after the
  * controller read it, and a line lit a hair early reads as on time.
  */
-private const val LYRIC_LEAD_MS = 150L
+private const val LYRIC_LEAD_MS = 80L
 /** After the listener scrolls the words, they are left alone this long. */
 private const val USER_SCROLL_HOLD_MS = 4000L
 
@@ -130,13 +136,9 @@ fun LyricsPanel(track: Track, s: PlayerUiState, vm: PlayerViewModel, modifier: M
             // Nothing lit and nothing to tap: they only scroll by hand.
             phase == Phase.Plain && ready is Lyrics.Plain ->
                 LyricsList(remember(ready) { ready.lines.map { LyricLine(-1, it) } }, synced = false, s, vm)
-            else -> LyricsNote(
-                when (phase) {
-                    Phase.Loading -> S.lyricsLoading
-                    Phase.Instrumental -> S.lyricsInstrumental
-                    else -> S.lyricsNotFound
-                },
-            )
+            phase == Phase.Loading -> LyricsNote(S.lyricsLoading)
+            // No words, but not alone.
+            else -> Companion(track, moving = s.isPlaying && !s.isBuffering, note = S.lyricsInstrumental.takeIf { phase == Phase.Instrumental })
         }
     }
 }
@@ -171,6 +173,7 @@ private fun LyricsNote(text: String) {
 private fun LyricsList(lines: List<LyricLine>, synced: Boolean, s: PlayerUiState, vm: PlayerViewModel) {
     val list = rememberLazyListState()
     val current = if (synced) rememberLyricIndex(lines, s) else -1
+    LaunchedEffect(current) { LyricsView.line = current }
     var userAt by remember { mutableLongStateOf(0L) }
     var placed by remember { mutableStateOf(false) }
 
@@ -278,13 +281,13 @@ private fun rememberSungTo(state: PlayerUiState?, endMs: Long): LongState {
 
 /** How far a report may lag behind the clock without being a jump. */
 private const val REPORT_SLACK_MS = 400L
-/** The light crosses a word while it is sung, but not faster or slower than this. */
-private const val WORD_MIN_MS = 140L
-private const val WORD_MAX_MS = 700L
-
-/** How long the light takes over word [i]. */
-private fun sungFor(starts: List<Long>, i: Int): Long =
-    ((starts.getOrNull(i + 1) ?: (starts[i] + 400)) - starts[i]).coerceIn(WORD_MIN_MS, WORD_MAX_MS)
+/** How fast a word is lit, and how fast it gives the light to the next one. */
+private const val HEAT_MS = 90f
+private const val COOL_MS = 180f
+private const val GLOW_BLUR = 14
+/** How bright the coming word is, and the ones already sung. */
+private const val NEXT = 0.62f
+private const val SUNG = 0.78f
 
 @Composable
 internal fun LyricRow(
@@ -306,8 +309,17 @@ internal fun LyricRow(
     val pause = line.text.isEmpty()
     val words = remember(line.text) { LyricWords.of(line.text.ifEmpty { LyricWords.PAUSE }) }
     val starts = remember(line, nextMs) { LyricWords.starts(line, nextMs) }
-    val sungTo = rememberSungTo(state, if (starts.isEmpty()) line.timeMs else starts.last() + sungFor(starts, starts.lastIndex))
+    val sungTo = rememberSungTo(state, if (starts.isEmpty()) line.timeMs else starts.last() + maxOf(HEAT_MS, COOL_MS).toLong())
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    // Each word of the line sung now by itself, for the light around it: a glow of the whole text would be cut at the next word.
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val style = layout?.layoutInput?.style
+    val lights = remember(words, style, state != null) {
+        if (state == null || style == null) emptyList()
+        else words.map { measurer.measure(line.text.ifEmpty { LyricWords.PAUSE }.substring(it), style, softWrap = false, maxLines = 1) }
+    }
+    val halo = haloOf(Ink.palette)
+    val lit = litOf(Ink.palette)
     Box(
         Modifier
             .fillMaxWidth()
@@ -332,44 +344,90 @@ internal fun LyricRow(
                         transformOrigin = TransformOrigin(0f, 0.5f)
                     }
                     .drawWithContent {
-                        drawContent()
                         val text = layout
-                        if (synced && glow > 0f && text != null) sing(text, words, starts, sungTo.longValue, bright, glow)
+                        if (synced && text != null && lights.size == words.size && lights.isNotEmpty()) {
+                            karaoke(text, words, lights, starts, sungTo.longValue, bright, lit, dim, halo)
+                        } else {
+                            drawContent()
+                            if (synced && glow > 0f && text != null) sing(text, words, starts, sungTo.longValue, bright.copy(alpha = SUNG), glow)
+                        }
                     },
             )
         }
     }
 }
 
-/** The words of a line sung by [at], over the dimmed ones: the light runs along each in its turn, with a soft edge. */
-private fun DrawScope.sing(text: TextLayoutResult, words: List<IntRange>, starts: List<Long>, at: Long, color: Color, alpha: Float) {
+/** The colour of the word of the moment: the theme's own, so it stands out from those around it. */
+private fun litOf(p: Palette): Color = when {
+    p.light && p.colored -> lerp(p.accent, p.text, 0.15f)
+    p.colored -> lerp(p.accent, Color.White, 0.5f)
+    else -> p.text
+}
+
+/** The colour of the light around a sung word: the theme's own, and never a dark smudge on a light page. */
+private fun haloOf(p: Palette): Color = when {
+    p.light -> p.accent.copy(alpha = 0.55f)
+    p.colored -> lerp(p.accent, Color.White, 0.25f).copy(alpha = 0.9f)
+    else -> p.text.copy(alpha = 0.75f)
+}
+
+/**
+ * The line being sung, word by word, as in karaoke: the word of the moment is lit as a whole and
+ * glows; the one after it is already brighter than the rest; what was sung stays calmly lit.
+ */
+private fun DrawScope.karaoke(
+    text: TextLayoutResult, words: List<IntRange>, lights: List<TextLayoutResult>, starts: List<Long>, at: Long,
+    color: Color, lit: Color, dim: Color, halo: Color,
+) {
     val length = text.layoutInput.text.length
-    val soft = 18.dp.toPx()
     for ((i, word) in words.withIndex()) {
-        if (word.last >= length || at < starts[i]) return
-        val sung = ((at - starts[i]) / sungFor(starts, i).toFloat()).coerceIn(0f, 1f)
-        val rows = text.getLineForOffset(word.first)..text.getLineForOffset(word.last)
-        // A word longer than the line is broken: it may take several.
-        for (row in rows) {
-            val from = maxOf(word.first, text.getLineStart(row))
-            val to = minOf(word.last, text.getLineEnd(row, visibleEnd = true) - 1)
-            if (to < from) continue
-            val a = text.getBoundingBox(from)
-            val b = text.getBoundingBox(to)
-            val left = minOf(a.left, b.left) - 1f
-            val right = maxOf(a.right, b.right) + 1f
-            clipRect(left, text.getLineTop(row), right, text.getLineBottom(row) + 2.dp.toPx()) {
-                if (sung >= 1f) {
-                    drawText(text, color, alpha = alpha)
-                } else {
-                    val edge = left + (right - left + soft) * sung
-                    // Right-to-left scripts are sung from the other side.
-                    val back = text.getBidiRunDirection(from) == ResolvedTextDirection.Rtl
-                    val (x0, x1) = if (back) left + right - edge + soft to left + right - edge else edge - soft to edge
-                    drawText(text, Brush.linearGradient(listOf(color, color.copy(alpha = 0f)), Offset(x0, 0f), Offset(x1, 0f)), alpha = alpha)
-                }
-            }
+        if (word.last >= length) return
+        val since = at - starts[i]
+        // Lit from its first moment until the next word starts; the last one until the next line.
+        val until = starts.getOrNull(i + 1)?.minus(starts[i]) ?: Long.MAX_VALUE
+        val heat = when {
+            since < 0 -> 0f
+            since < until -> (since / HEAT_MS).coerceAtMost(1f)
+            else -> (1f - (since - until) / COOL_MS).coerceIn(0f, 1f) * (until / HEAT_MS).coerceAtMost(1f)
         }
+        // The next word comes up while this one is sung.
+        val coming = if (i == 0) 0f else ((at - starts[i - 1]) / HEAT_MS).coerceIn(0f, 1f)
+        val before = dim.copy(alpha = dim.alpha + (NEXT - dim.alpha) * coming)
+        val sung = color.copy(alpha = color.alpha * SUNG)
+        val paint = if (since < 0) before else if (since < until) lerp(before, lit, heat) else lerp(sung, lit, heat)
+        val row = text.getLineForOffset(word.first)
+        if (row == text.getLineForOffset(word.last)) {
+            val place = Offset(
+                minOf(text.getBoundingBox(word.first).left, text.getBoundingBox(word.last).left),
+                text.getLineBaseline(row) - lights[i].firstBaseline,
+            )
+            if (heat > 0.01f) {
+                drawText(lights[i], halo.copy(alpha = 1f), place, alpha = 0.6f * heat, shadow = Shadow(halo.copy(alpha = halo.alpha * heat), Offset.Zero, GLOW_BLUR.dp.toPx()))
+            }
+            drawText(lights[i], paint, place)
+        } else {
+            partsOf(text, word) { drawText(text, paint) }
+        }
+    }
+}
+
+/** The words of a line sung by [at], over the dimmed ones. */
+private fun DrawScope.sing(text: TextLayoutResult, words: List<IntRange>, starts: List<Long>, at: Long, color: Color, alpha: Float) {
+    for ((i, word) in words.withIndex()) {
+        if (word.last >= text.layoutInput.text.length || at < starts[i]) return
+        partsOf(text, word) { drawText(text, color, alpha = alpha) }
+    }
+}
+
+/** Draws only where [word] is: one longer than the line is broken and takes several rows. */
+private inline fun DrawScope.partsOf(text: TextLayoutResult, word: IntRange, draw: DrawScope.() -> Unit) {
+    for (row in text.getLineForOffset(word.first)..text.getLineForOffset(word.last)) {
+        val from = maxOf(word.first, text.getLineStart(row))
+        val to = minOf(word.last, text.getLineEnd(row, visibleEnd = true) - 1)
+        if (to < from) continue
+        val a = text.getBoundingBox(from)
+        val b = text.getBoundingBox(to)
+        clipRect(minOf(a.left, b.left) - 1f, text.getLineTop(row), maxOf(a.right, b.right) + 1f, text.getLineBottom(row) + 2.dp.toPx()) { draw() }
     }
 }
 

@@ -42,6 +42,9 @@ class SearchPage internal constructor(
     internal val next: Page?,
 ) {
     val hasMore: Boolean get() = Page.isValid(next)
+
+    /** The longest track wanted, on the pages that follow as well. */
+    internal var maxSec = YouTube.MAX_TRACK_SEC
 }
 
 /**
@@ -92,35 +95,38 @@ object YouTube {
      * Searches YouTube Music songs first. Where YouTube Music is unavailable it answers
      * "no results", so plain YouTube video search is the fallback.
      */
-    fun search(query: String): SearchPage {
+    fun search(query: String, maxSec: Long = MAX_TRACK_SEC): SearchPage {
         if (!musicUnavailable) {
-            val songs = runCatching { searchWith(query, YoutubeSearchQueryHandlerFactory.MUSIC_SONGS) }
+            val songs = runCatching { searchWith(query, YoutubeSearchQueryHandlerFactory.MUSIC_SONGS, maxSec) }
             val found = songs.getOrNull()
             if (found != null && found.tracks.isNotEmpty()) {
                 musicMisses.set(0)
                 return found
             }
-            val videos = searchVideos(query)
+            val videos = searchVideos(query, maxSec)
             if (found != null && videos.tracks.isNotEmpty() && musicMisses.incrementAndGet() >= 2) {
                 musicUnavailable = true
                 onMusicUnavailable?.invoke()
             }
             return videos
         }
-        return searchVideos(query)
+        return searchVideos(query, maxSec)
     }
 
     /** Videos for the clips on an artist's page; [query] is the artist, or the artist and a song. */
     fun clips(query: String): List<Track> = searchWith("$query official video", YoutubeSearchQueryHandlerFactory.VIDEOS).tracks
 
-    private fun searchVideos(query: String): SearchPage = try {
-        searchWith(query, YoutubeSearchQueryHandlerFactory.VIDEOS)
+    /** Among the videos only, without YouTube Music. */
+    fun recordings(query: String, maxSec: Long): SearchPage = searchVideos(query, maxSec)
+
+    private fun searchVideos(query: String, maxSec: Long): SearchPage = try {
+        searchWith(query, YoutubeSearchQueryHandlerFactory.VIDEOS, maxSec)
     } catch (e: SearchExtractor.NothingFoundException) {
         // For some queries YouTube shows signed-out users only "Confirm your age: these
         // results may be inappropriate" instead of results, and NewPipe reports that as
         // nothing found. The same query with "music" added is not gated.
         if (query.contains(" music", ignoreCase = true)) throw e
-        searchWith("$query music", YoutubeSearchQueryHandlerFactory.VIDEOS)
+        searchWith("$query music", YoutubeSearchQueryHandlerFactory.VIDEOS, maxSec)
     }
 
     /**
@@ -133,18 +139,18 @@ object YouTube {
         runCatching { visitorData() }
     }
 
-    private fun searchWith(query: String, filter: String): SearchPage {
+    private fun searchWith(query: String, filter: String, maxSec: Long = MAX_TRACK_SEC): SearchPage {
         val extractor = service.getSearchExtractor(query, listOf(filter), "")
         extractor.fetchPage()
         val page = extractor.initialPage
-        return filled(extractor, page.items.mapNotNull(::toTrack), page.nextPage)
+        return filled(extractor, page.items.mapNotNull { toTrack(it, maxSec) }, page.nextPage, maxSec)
     }
 
     /**
      * A page with long videos left out can come back nearly empty ("lofi" is mostly hour-long
      * streams): a few more pages are fetched at once so there is something to show.
      */
-    private fun filled(extractor: SearchExtractor, first: List<Track>, firstNext: Page?): SearchPage {
+    private fun filled(extractor: SearchExtractor, first: List<Track>, firstNext: Page?, maxSec: Long): SearchPage {
         var tracks = first
         var next = firstNext
         var extra = 0
@@ -152,17 +158,17 @@ object YouTube {
             val more = try {
                 extractor.getPage(next)
             } catch (_: SearchExtractor.NothingFoundException) {
-                return SearchPage(tracks, extractor, null)
+                return SearchPage(tracks, extractor, null).also { it.maxSec = maxSec }
             } catch (e: Exception) {
                 // What was found already is worth showing on a bad connection; scrolling asks again.
                 if (tracks.isEmpty()) throw e
-                return SearchPage(tracks, extractor, next)
+                return SearchPage(tracks, extractor, next).also { it.maxSec = maxSec }
             }
-            tracks = tracks + more.items.mapNotNull(::toTrack)
+            tracks = tracks + more.items.mapNotNull { toTrack(it, maxSec) }
             next = more.nextPage
             extra++
         }
-        return SearchPage(tracks, extractor, next)
+        return SearchPage(tracks, extractor, next).also { it.maxSec = maxSec }
     }
 
     /** At least this many results per page, fetching up to [FILL_PAGES] pages more for them. */
@@ -229,13 +235,13 @@ object YouTube {
             // The same banner on a later page: treat it as the end of the results.
             return SearchPage(emptyList(), previous.extractor, null)
         }
-        return filled(previous.extractor, page.items.mapNotNull(::toTrack), page.nextPage)
+        return filled(previous.extractor, page.items.mapNotNull { toTrack(it, previous.maxSec) }, page.nextPage, previous.maxSec)
     }
 
     /** Tracks YouTube considers similar to [id] (its "radio" mix), the seed first. */
     fun mix(id: String): List<Track> {
         val info = PlaylistInfo.getInfo(service, "https://www.youtube.com/watch?v=$id&list=RDAMVM$id")
-        return info.relatedItems.mapNotNull(::toTrack)
+        return info.relatedItems.mapNotNull { toTrack(it) }
     }
 
     /** Link of the best audio stream, for callers that don't care about the connection. */
@@ -433,10 +439,13 @@ object YouTube {
     /** Longer than this isn't a song: it's left out of search, mixes and the wave. */
     const val MAX_TRACK_SEC = 9 * 60L
 
-    private fun toTrack(item: InfoItem): Track? {
+    /** The same for the categories of the search page, where longer ones are in place. */
+    const val MAX_CATEGORY_SEC = 15 * 60L
+
+    private fun toTrack(item: InfoItem, maxSec: Long = MAX_TRACK_SEC): Track? {
         if (item !is StreamInfoItem) return null
         if (item.duration <= 0) return null // live streams and premieres
-        if (item.duration > MAX_TRACK_SEC) return null // films, streams recorded whole, hour-long mixes
+        if (item.duration > maxSec) return null // films, streams recorded whole, hour-long mixes
         val id = runCatching { service.streamLHFactory.getId(item.url) }.getOrNull() ?: return null
 
         val uploader = item.uploaderName.orEmpty()

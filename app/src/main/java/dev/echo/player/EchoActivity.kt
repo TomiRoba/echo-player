@@ -442,6 +442,7 @@ private fun AppRoot(
                                         downloads = downloads,
                                         actions = actions,
                                         onPlay = { tracks, i -> player.playAll(tracks, i) },
+                                        backEnabled = !sheet.isOpen,
                                     )
                                     Tab.Mine -> CollectionScreen(
                                         player = ps,

@@ -176,9 +176,27 @@ class RetimedLyricsTest {
         runBlocking { store.compare(sped) }
         assertEquals(LyricsState.Ready(fitted), store.states.value["sped"])
         assertEquals(fitted, cache.read("sped", LyricsCache.FITTED_VERSION))
-        // An ordinary song keeps what it has.
+        // An ordinary song of an older Echo is asked for once more, and without a network keeps what it has.
         assertFalse(store.comparable(track("plain", "Song")))
-        assertEquals(LyricsState.Ready(Lyrics.Synced(listOf(LyricLine(1000, "old")))), store.load(track("plain", "Song")))
+        val offline = LyricsStore(cache, { throw IOException() }, CoroutineScope(Dispatchers.Unconfined), retimed = { _, _, _ -> fitted })
+        assertEquals(LyricsState.Ready(Lyrics.Synced(listOf(LyricLine(1000, "old")))), offline.load(track("plain", "Song")))
+    }
+
+    /** An album's times under a longer music video: shown at once, then checked by sound, and the answer is kept. */
+    @Test
+    fun theTimesOfAnotherCutAreCompared() = inTempDir { dir ->
+        val found = Lyrics.Synced(words, apart = true)
+        val fitted = Lyrics.Synced(words.map { it.copy(timeMs = it.timeMs + 5_000) })
+        val video = track("video", "Song")
+        fun store() = LyricsStore(LyricsCache(dir), { found }, CoroutineScope(Dispatchers.Unconfined), retimed = { _, _, _ -> fitted })
+        val first = store()
+        first.request(video)
+        assertEquals(found, (first.states.value["video"] as LyricsState.Ready).lyrics)
+        // Not listened to yet, and Echo closed: still to be compared.
+        val second = store()
+        runBlocking { second.compare(video) }
+        assertEquals(LyricsState.Ready(fitted), second.states.value["video"])
+        assertEquals(LyricsState.Ready(fitted), store().load(video))
     }
 
     @Test

@@ -14,9 +14,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import java.io.File
 import java.io.IOException
 
 data class SearchUiState(
@@ -35,6 +37,8 @@ data class SearchUiState(
     val searched: String? = null,
     /** Completions of what is being typed: past searches that fit first, then YouTube's. */
     val suggestions: List<Suggestion> = emptyList(),
+    /** The category whose own page is open. */
+    val category: Category? = null,
 ) {
     val suggesting: Boolean get() = query.isNotBlank() && query.trim() != searched
 
@@ -86,7 +90,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(SearchUiState(history = loadHistory()))
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
-    private var page: SearchPage? = null
+    /** Fetches the next page of what is on screen; a page that failed can be asked for again. */
+    private var following: (((List<Track>) -> Unit) -> Batch)? = null
+    private val shelf = CategoryShelf(File(app.cacheDir, "categories"))
     private var job: Job? = null
     private var suggestJob: Job? = null
 
@@ -118,11 +124,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     fun clear() {
         job?.cancel()
         suggestJob?.cancel()
-        page = null
+        following = null
         _state.update {
             it.copy(
-                query = "", results = emptyList(), loading = false, error = null, canLoadMore = false, moreError = null, moreOffline = false,
-                searched = null, suggestions = emptyList(),
+                query = "", results = emptyList(), loading = false, loadingMore = false, error = null, canLoadMore = false, moreError = null, moreOffline = false,
+                searched = null, suggestions = emptyList(), category = null,
             )
         }
     }
@@ -130,20 +136,43 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     fun search(query: String = _state.value.query) {
         val q = query.trim()
         if (q.isEmpty()) return
+        remember(q)
+        var page: SearchPage? = null
+        start(q, null) {
+            val next = page?.let(YouTube::more) ?: YouTube.search(q)
+            page = next
+            Batch(next.tracks, next.hasMore)
+        }
+    }
+
+    /** A card of the search page opens a page of its own; nothing is typed or remembered. */
+    fun open(category: Category) = start("", category, shelf.opened(category, CategoryFeed(category)))
+
+    /** Asks for what is on screen again. */
+    fun retry() = _state.value.category?.let(::open) ?: search()
+
+    /** Shows what [fetch] brings, page after page; the field shows [q]. */
+    private fun start(q: String, category: Category?, fetch: ((List<Track>) -> Unit) -> Batch) {
         job?.cancel()
         suggestJob?.cancel()
-        page = null
-        remember(q)
+        following = fetch
         _state.update {
             it.copy(
-                query = q, results = emptyList(), loading = true, error = null, canLoadMore = false, moreError = null, moreOffline = false,
-                searched = q, suggestions = emptyList(),
+                query = q, results = emptyList(), loading = true, loadingMore = false, error = null, canLoadMore = false, moreError = null, moreOffline = false,
+                searched = q, suggestions = emptyList(), category = category,
             )
         }
         job = viewModelScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { YouTube.search(q) }
-                page = result
+                val me = coroutineContext.job
+                // What is there already is shown while the rest is on its way.
+                val part = { some: List<Track> ->
+                    _state.update {
+                        if (!me.isActive || it.category != category) it
+                        else it.copy(results = some.distinctBy(Track::id), loading = false, loadingMore = true, canLoadMore = true)
+                    }
+                }
+                val result = withContext(Dispatchers.IO) { fetch(part) }
                 // The top results are the likeliest to be played: their audio links get looked
                 // up now, so the one tapped starts without that wait.
                 viewModelScope.launch(Dispatchers.IO) {
@@ -154,6 +183,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         results = result.tracks.distinctBy(Track::id),
                         loading = false,
+                        loadingMore = false,
                         canLoadMore = result.hasMore,
                         error = if (result.tracks.isEmpty()) S.nothingFound else null,
                     )
@@ -166,14 +196,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadMore() {
-        val current = page ?: return
+        val current = following ?: return
         val s = _state.value
         if (!s.canLoadMore || s.loadingMore || s.loading) return
         _state.update { it.copy(loadingMore = true) }
         job = viewModelScope.launch {
             try {
-                val next = withContext(Dispatchers.IO) { YouTube.more(current) }
-                page = next
+                val next = withContext(Dispatchers.IO) { current {} }
                 _state.update { it.withMore(next.tracks, next.hasMore) }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e

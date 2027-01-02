@@ -1,5 +1,6 @@
 package dev.echo.player.ui
 
+import androidx.compose.runtime.mutableIntStateOf
 import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -117,6 +118,12 @@ object Scenery {
     /** Less than 3 GB. The system keeps some for itself, so a phone sold with 3 GB tells about 2.7. */
     internal fun weakMemory(bytes: Long): Boolean = bytes < 2_600L * 1024 * 1024
 
+    /** How many pictures behind the words are on screen: the clock runs for them too, in any theme. */
+    internal var words by mutableIntStateOf(0)
+
+    /** Whether the words of a song may have something moving behind them. Your own picture wins over it. */
+    internal fun behindWords(): Boolean = on && BackdropImage.path == null
+
     /** Far enough in that nothing is just being born on the first frame. */
     private const val START = 40f
 }
@@ -197,14 +204,15 @@ internal class FramePace {
 @Composable
 internal fun SceneClock(dialog: Boolean) {
     // Without a scene there is nothing to watch either.
-    if (!Scenery.shows()) return
+    if (!Scenery.shows() && Scenery.words == 0) return
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     // Follows "remove animations" in the phone's settings, as Compose's own animations do.
     val motion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
     val power by batteryPower()
     val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
     val animations = motion?.scaleFactor != 0f
-    val thrifty = power.low
+    // A plain theme has only the quiet picture behind the words: that isn't worth the fastest screen.
+    val thrifty = power.low || !Scenery.shows()
     val run = Scenery.moves(shown = true, resumed = resumed, animations = animations, saving = power.saving, dialog = dialog)
     // Not given back for a dialog: the screen would change its rate twice for nothing.
     FastScreen(Scenery.moves(shown = true, resumed = resumed, animations = animations, saving = power.saving, dialog = false) && !thrifty)
@@ -301,6 +309,28 @@ internal fun Scene(layer: SceneLayer, modifier: Modifier = Modifier) {
                 .then(if (Scenery.fast) Modifier.preferredFrameRate(120f) else Modifier)
                 .graphicsLayer { clip = true }
                 .drawBehind { with(art) { paint(Scenery.seconds) } },
+        )
+    }
+}
+
+/** What happens behind the words of the song (see WordsArt.kt), filling its place; nothing with living backgrounds off. */
+@Composable
+internal fun WordsScene(modifier: Modifier = Modifier) {
+    if (!Scenery.behindWords()) return
+    val seen by remember { derivedStateOf { !Scenery.hidden(SceneLayer.Player) } }
+    if (!seen) return
+    DisposableEffect(Unit) {
+        Scenery.words++
+        onDispose { Scenery.words-- }
+    }
+    Crossfade(Ink.mode to Ink.palette, modifier, tween(600), label = "words") { (mode, palette) ->
+        val art = remember(mode, palette) { wordsArtOf(mode, palette, PhoneKit()) }
+        val beat = remember { WordsBeat() }
+        Spacer(
+            Modifier.fillMaxSize().graphicsLayer { clip = true }.drawBehind {
+                beat.step(Scenery.seconds, LyricsView.line)
+                with(art) { paint(Scenery.seconds, beat) }
+            },
         )
     }
 }

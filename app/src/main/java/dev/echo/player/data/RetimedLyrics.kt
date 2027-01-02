@@ -37,7 +37,7 @@ class RetimedLyrics(
                 failed = e
                 null
             }
-            if (words == null || words.stretched) continue
+            if (words == null || words.stretched || words.apart) continue
             if (here == null) here = print(track, check) ?: throw IOException("The track couldn't be read")
             val other = print(original, check)
             if (other == null) {
@@ -62,7 +62,7 @@ class RetimedLyrics(
         val otherRecording = OTHER.findAll(track.title.lowercase()).map { it.value }.toSet()
         val seen = HashSet<String>()
         var failed: IOException? = null
-        for (query in listOf("$artist $title", title).distinct()) {
+        for (query in (if (LyricsNames.isRetimed(track.title)) listOf("$artist $title", title) else listOf("$artist $title audio", "$artist $title")).distinct()) {
             check()
             val tracks = try {
                 search(query)
@@ -87,7 +87,7 @@ class RetimedLyrics(
     }
 
     private companion object {
-        const val MAX_ASKED = 4
+        const val MAX_ASKED = 6
         const val MAX_COMPARED = 2
         /** Recordings whose words or timing are their own. */
         val OTHER = Regex("""(?<!\p{L})(live|cover|remix|karaoke|instrumental|acoustic|8d|кавер|ремикс|караоке|минус|концерт)(?!\p{L})""")

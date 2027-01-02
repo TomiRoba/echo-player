@@ -99,7 +99,7 @@ private val DrawScope.whole: Float get() = maxOf(size.width, size.height * 1.6f)
 private val DrawScope.reach: Float get() = sqrt(size.width * whole)
 
 /** A soft light of one colour, made once and then only moved and stretched. */
-private class Light(color: Color, kit: SceneKit) {
+internal class Light(color: Color, kit: SceneKit) {
     val paint: Paint = kit.paint().apply {
         shader = RadialGradientShader(
             center = Offset.Zero,
@@ -115,7 +115,7 @@ private class Light(color: Color, kit: SceneKit) {
 }
 
 /** [flat]: how tall it is for its width; 1 is round. */
-private fun DrawScope.glow(light: Light, x: Float, y: Float, radius: Float, alpha: Float, flat: Float = 1f) {
+internal fun DrawScope.glow(light: Light, x: Float, y: Float, radius: Float, alpha: Float, flat: Float = 1f) {
     if (alpha <= 0.004f || radius <= 0f) return
     light.paint.alpha = alpha.coerceAtMost(1f)
     val k = radius / Light.UNIT
@@ -494,21 +494,23 @@ private class LatteScene(p: Palette, kit: SceneKit) : SceneArt(p, kit) {
     }
 }
 
+/** One petal of unit length, with the notch at its tip. */
+internal fun sakuraPetal(): Path = Path().apply {
+    moveTo(0f, 0.5f)
+    cubicTo(-0.42f, 0.22f, -0.40f, -0.34f, -0.13f, -0.5f)
+    lineTo(0f, -0.38f)
+    lineTo(0.13f, -0.5f)
+    cubicTo(0.40f, -0.34f, 0.42f, 0.22f, 0f, 0.5f)
+    close()
+}
+
 /** Petals coming down, swaying and turning over, and carried aside when the wind picks up. */
 private class SakuraScene(p: Palette, kit: SceneKit) : SceneArt(p, kit) {
     private val blossom = Light(Color(0xFFFF9DBB), kit)
     private val pale = Light(Color(0xFFFFC2D4), kit)
     private val petals = motes(60, 61)
 
-    /** One petal of unit length, with the notch at its tip. */
-    private val petal = Path().apply {
-        moveTo(0f, 0.5f)
-        cubicTo(-0.42f, 0.22f, -0.40f, -0.34f, -0.13f, -0.5f)
-        lineTo(0f, -0.38f)
-        lineTo(0.13f, -0.5f)
-        cubicTo(0.40f, -0.34f, 0.42f, 0.22f, 0f, 0.5f)
-        close()
-    }
+    private val petal = sakuraPetal()
 
     override fun DrawScope.paint(t: Float) {
         glow(blossom, size.width * 0.88f, size.height * 0.16f, reach * 0.55f, 0.28f)

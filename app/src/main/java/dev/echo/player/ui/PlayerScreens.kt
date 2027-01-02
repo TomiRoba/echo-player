@@ -1,5 +1,11 @@
 package dev.echo.player.ui
 
+import kotlin.math.abs
+import kotlinx.coroutines.currentCoroutineContext
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.Path
 import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
@@ -215,18 +221,18 @@ fun MiniPlayer(s: PlayerUiState, vm: PlayerViewModel, sheet: PlayerSheetState, m
         ) {
             CoverSwap(item.mediaMetadata.artworkUri, Modifier.size(44.dp)) { url, ready -> Artwork(url, 44.dp, corner = 10.dp, onReady = ready) }
             NowPlayingText(item, big = false, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+            MiniButton(AppIcons.Previous, S.previous, vm::previous)
             Box(
                 Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .tappable(pressed = 0.85f, onClick = vm::togglePlay),
                 contentAlignment = Alignment.Center,
-            ) { PlayPauseGlyph(s, 26) }
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .tappable(pressed = 0.85f, onClick = vm::next),
-                contentAlignment = Alignment.Center,
-            ) { Icon(AppIcons.Next, S.next, Modifier.size(26.dp), tint = Ink.Text) }
+            ) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Ink.Accent), contentAlignment = Alignment.Center) {
+                    PlayPauseGlyph(s, 22, tint = Ink.Background)
+                }
+            }
+            MiniButton(AppIcons.Next, S.next, vm::next)
         }
         // Progress as a hairline along the bottom edge of the glass.
         Canvas(
@@ -246,12 +252,20 @@ fun MiniPlayer(s: PlayerUiState, vm: PlayerViewModel, sheet: PlayerSheetState, m
     }
 }
 
-/** Apple-style scrubber: no thumb, the bar thickens under the finger and moves relative to it. */
+@Composable
+private fun MiniButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).tappable(pressed = 0.85f, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, Modifier.size(26.dp), tint = Ink.Text)
+    }
+}
+
+/** The time as a string (see [BarString]): it bends under the finger and moves relative to it. */
 @Composable
 private fun Scrubber(
     progress: Float,
     onPreview: (Float?) -> Unit,
     onSeek: (Float) -> Unit,
+    playing: Boolean,
 ) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val current by rememberUpdatedState(progress)
@@ -259,8 +273,13 @@ private fun Scrubber(
     // state so a seek uses the length of the track playing now, not of the first one.
     val preview by rememberUpdatedState(onPreview)
     val seek by rememberUpdatedState(onSeek)
-    val thickness by animateDpAsState(if (drag != null) 10.dp else 5.dp, Motion.quick(), label = "scrub")
+    val thickness by animateDpAsState(if (drag != null) 7.dp else 5.dp, Motion.quick(), label = "scrub")
     val shown = drag ?: progress
+    // Where the song was when the drag began.
+    var from by remember { mutableStateOf<Float?>(null) }
+    val string = rememberBarString(progress, drag, playing, glint = true)
+    val line = remember { Path() }
+    val bead by animateFloatAsState(if (drag != null) 8f else 0f, Motion.quick(), label = "bead")
 
     BoxWithConstraints(
         Modifier
@@ -268,7 +287,7 @@ private fun Scrubber(
             .height(32.dp)
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
-                    onDragStart = { drag = current; preview(current) },
+                    onDragStart = { from = current; drag = current; preview(current) },
                     onDragEnd = { drag?.let(seek); drag = null; preview(null) },
                     onDragCancel = { drag = null; preview(null) },
                 ) { change, dx ->
@@ -280,15 +299,17 @@ private fun Scrubber(
             .pointerInput(Unit) { detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) } },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxWidth().height(thickness)) {
-            val r = CornerRadius(size.height / 2)
-            drawRoundRect(Ink.Text.copy(alpha = 0.16f), cornerRadius = r)
-            drawRoundRect(
-                Ink.Accent.copy(alpha = if (drag != null) 1f else 0.8f),
-                topLeft = Offset.Zero,
-                size = Size(size.width * shown, size.height),
-                cornerRadius = r,
-            )
+        Canvas(Modifier.fillMaxSize()) {
+            // The rounded ends stay inside.
+            val edge = thickness.toPx() / 2
+            val long = size.width - 2 * edge
+            with(string) {
+                string(
+                    head = shown, length = long, lift = 13f, thickness = thickness.value, bead = bead,
+                    rest = Ink.Text.copy(alpha = 0.16f), played = Ink.Accent,
+                    from = from.takeIf { drag != null }, path = line,
+                ) { x, off -> Offset(edge + x * long, center.y - off) }
+            }
         }
     }
 }
@@ -607,6 +628,7 @@ fun FullPlayer(
                 .background(Brush.verticalGradient(listOf(Ink.Background.copy(alpha = 0.35f), Ink.Background.copy(alpha = 0.85f)))),
         )
         Scene(SceneLayer.Player, Modifier.fillMaxSize())
+        AnimatedVisibility(LyricsView.shown, enter = fadeIn(Motion.smooth()), exit = fadeOut(Motion.smooth())) { WordsScene(Modifier.fillMaxSize()) }
 
         Column(
             Modifier
@@ -697,6 +719,7 @@ fun FullPlayer(
                     preview = it
                 },
                 onSeek = { vm.seekTo((it * duration).toLong()) },
+                playing = s.isPlaying && !s.isBuffering,
             )
             Row(Modifier.fillMaxWidth()) {
                 val shown = preview?.let { (it * duration).toLong() } ?: s.positionMs
@@ -879,4 +902,50 @@ private fun ScrubReadout(targetMs: Long?, fromMs: Long, lengthMs: Long) {
             )
         }
     }
+}
+
+/**
+ * The string of a time bar (see [BarString]) with its clock, which runs only while something in it moves.
+ * [head]: where the song is; [held]: where the finger has it; [glint]: whether comets race along it with the music.
+ */
+@Composable
+internal fun rememberBarString(head: Float, held: Float?, playing: Boolean, glint: Boolean): BarString {
+    val string = remember { BarString() }
+    val finger by rememberUpdatedState(held)
+    var wake by remember { mutableIntStateOf(0) }
+    val before = remember { BarBefore(head, playing) }
+    LaunchedEffect(head, held, playing) {
+        when {
+            held != null -> Unit
+            // Let go: it rings from where it was held.
+            before.held != null -> { string.pluck(before.held!!, 1f); wake++ }
+            // Taken elsewhere, or the music starts: a light touch.
+            abs(head - before.head) > 0.025f && !before.rang -> { string.pluck(head, 0.5f); wake++ }
+            playing && !before.playing -> { string.pluck(head, 0.4f); wake++ }
+        }
+        // The jump that comes right after letting go is the same movement.
+        before.rang = before.held != null && held == null
+        before.held = held
+        before.head = head
+        before.playing = playing
+    }
+    LaunchedEffect(held != null, playing && glint, wake) {
+        val flowing = playing && glint
+        var last = 0L
+        // With animations removed in the phone's settings it only follows the finger.
+        val still = currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
+        while (finger != null || !still && (flowing || !string.still)) {
+            val now = withFrameNanos { it }
+            if (!frameDue(last, now)) continue
+            if (last != 0L) string.step(((now - last) / 1e9f).coerceIn(0f, 0.05f), finger, flowing)
+            last = now
+        }
+    }
+    return string
+}
+
+/** How the bar was a moment ago. */
+private class BarBefore(var head: Float, var playing: Boolean) {
+    var held: Float? = null
+    var rang = false
 }

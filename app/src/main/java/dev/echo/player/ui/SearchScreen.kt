@@ -1,5 +1,10 @@
 package dev.echo.player.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -56,51 +62,65 @@ fun SearchScreen(
     downloads: Map<String, DownloadEntry>,
     actions: TrackActions,
     onPlay: (List<Track>, Int) -> Unit,
+    /** False while something lies over the page: back is for that then. */
+    backEnabled: Boolean = true,
 ) {
     val s by vm.state.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val bottom = LocalBottomInset.current
+    // Two cards in a row upright, more with the phone on its side or on a tablet.
+    val across = (LocalConfiguration.current.screenWidthDp / 190).coerceIn(2, 5)
+    // Back leads from the results to the cards they were opened from.
+    BackHandler(enabled = backEnabled && s.category != null, onBack = vm::clear)
+
+    // The cards stay where they were left when a category is closed.
+    val cards = rememberLazyListState()
 
     Column(Modifier.fillMaxSize()) {
-        LargeTitle(S.navSearch)
+        val category = s.category
+        if (category != null) {
+            CategoryHeader(category, Modifier.padding(start = ScreenPadding, end = ScreenPadding, top = 12.dp, bottom = 4.dp), onBack = vm::clear)
+        } else {
+            LargeTitle(S.navSearch)
 
-        Row(
-            Modifier
-                .padding(horizontal = ScreenPadding, vertical = 4.dp)
-                .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Ink.Surface)
-                .padding(start = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(AppIcons.Search, null, Modifier.size(20.dp), tint = Ink.TextMuted)
-            Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
-                if (s.query.isEmpty()) {
-                    Text(S.searchPlaceholder, style = MaterialTheme.typography.bodyLarge, color = Ink.TextMuted)
+            Row(
+                Modifier
+                    .padding(horizontal = ScreenPadding, vertical = 4.dp)
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Ink.Surface)
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(AppIcons.Search, null, Modifier.size(20.dp), tint = Ink.TextMuted)
+                Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+                    if (s.query.isEmpty()) {
+                        Text(S.searchPlaceholder, style = MaterialTheme.typography.bodyLarge, color = Ink.TextMuted)
+                    }
+                    BasicTextField(
+                        value = s.query,
+                        onValueChange = vm::onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink.Text),
+                        cursorBrush = SolidColor(Ink.Text),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            vm.search()
+                            keyboard?.hide()
+                            focus.clearFocus()
+                        }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                BasicTextField(
-                    value = s.query,
-                    onValueChange = vm::onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink.Text),
-                    cursorBrush = SolidColor(Ink.Text),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        vm.search()
-                        keyboard?.hide()
-                        focus.clearFocus()
-                    }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (s.query.isNotEmpty()) {
-                Box(Modifier.size(44.dp).tappable(pressed = 0.85f, onClick = vm::clear), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier.size(18.dp).clip(RoundedCornerShape(50)).background(Ink.SurfaceHighest),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(AppIcons.Close, S.clearSearch, Modifier.size(12.dp), tint = Ink.Text) }
+                if (s.query.isNotEmpty()) {
+                    Box(Modifier.size(44.dp).tappable(pressed = 0.85f, onClick = vm::clear), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(18.dp).clip(RoundedCornerShape(50)).background(Ink.SurfaceHighest),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(AppIcons.Close, S.clearSearch, Modifier.size(12.dp), tint = Ink.Text) }
+                    }
                 }
             }
         }
@@ -111,8 +131,7 @@ fun SearchScreen(
             s.suggesting && s.suggestions.isNotEmpty() -> 5
             s.results.isEmpty() && s.error != null -> 1
             s.results.isNotEmpty() -> 2
-            s.history.isNotEmpty() -> 3
-            else -> 4
+            else -> 3
         }
         AnimatedContent(
             targetState = mode,
@@ -134,7 +153,7 @@ fun SearchScreen(
                         S.retry,
                         color = Ink.Text,
                         style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(top = 8.dp).tappable { vm.search() }.padding(12.dp),
+                        modifier = Modifier.padding(top = 8.dp).tappable { vm.retry() }.padding(12.dp),
                     )
                 }
 
@@ -178,44 +197,51 @@ fun SearchScreen(
                     }
                 }
 
-                3 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
-                    item {
+                3 -> LazyColumn(Modifier.fillMaxSize(), cards, contentPadding = PaddingValues(top = 12.dp, bottom = bottom + 16.dp)) {
+                    // Past searches in one line, so the cards are in sight right away.
+                    if (s.history.isNotEmpty()) {
+                        item(key = "history") {
+                            LazyRow(
+                                Modifier.animateItem().padding(bottom = 12.dp),
+                                contentPadding = PaddingValues(horizontal = ScreenPadding),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(s.history, key = { it }) { q ->
+                                    HistoryChip(q, Modifier.animateItem(), onForget = { vm.forget(q) }) {
+                                        keyboard?.hide()
+                                        focus.clearFocus()
+                                        vm.search(q)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item(key = "title") {
                         Text(
-                            S.recentSearches,
+                            categoriesTitle(),
                             style = MaterialTheme.typography.titleMedium,
                             color = Ink.Text,
-                            modifier = Modifier.padding(start = ScreenPadding, top = 16.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(start = ScreenPadding, bottom = 10.dp),
                         )
                     }
-                    items(s.history, key = { it }) { q ->
+                    items(Category.entries.chunked(across), key = { it.first().name }) { row ->
                         Row(
-                            Modifier
-                                .animateItem()
-                                .fillMaxWidth()
-                                .tappable(pressed = 0.98f) {
-                                    keyboard?.hide()
-                                    vm.search(q)
-                                }
-                                .padding(start = ScreenPadding),
-                            verticalAlignment = Alignment.CenterVertically,
+                            Modifier.padding(horizontal = ScreenPadding).padding(bottom = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(AppIcons.History, null, Modifier.size(18.dp), tint = Ink.TextMuted)
-                            Text(
-                                q,
-                                Modifier.weight(1f).padding(horizontal = 12.dp),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = Ink.Text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Box(Modifier.size(48.dp).tappable(pressed = 0.85f) { vm.forget(q) }, contentAlignment = Alignment.Center) {
-                                Icon(AppIcons.Close, S.forgetSearch, Modifier.size(16.dp), tint = Ink.TextMuted)
+                            row.forEach { c ->
+                                CategoryCard(c, Modifier.weight(1f)) {
+                                    keyboard?.hide()
+                                    focus.clearFocus()
+                                    vm.open(c)
+                                }
                             }
+                            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
 
-                5 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 16.dp)) {
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = bottom + 16.dp)) {
                     items(s.suggestions, key = { "${it.mine}:${it.text}" }) { suggestion ->
                         SuggestionRow(suggestion, s.query.trim(), Modifier.animateItem()) {
                             keyboard?.hide()
@@ -224,9 +250,33 @@ fun SearchScreen(
                         }
                     }
                 }
-
-                else -> EmptyNote(S.findHint)
             }
+        }
+    }
+}
+
+@Composable
+private fun HistoryChip(q: String, modifier: Modifier, onForget: () -> Unit, onClick: () -> Unit) {
+    Row(
+        modifier
+            .tappable(pressed = 0.96f, onClick = onClick)
+            .height(40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Ink.Surface)
+            .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AppIcons.History, null, Modifier.size(16.dp), tint = Ink.TextMuted)
+        Text(
+            q,
+            Modifier.padding(start = 8.dp).widthIn(max = 180.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Ink.Text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(Modifier.size(40.dp).tappable(pressed = 0.85f, onClick = onForget), contentAlignment = Alignment.Center) {
+            Icon(AppIcons.Close, S.forgetSearch, Modifier.size(14.dp), tint = Ink.TextMuted)
         }
     }
 }

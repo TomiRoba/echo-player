@@ -1,5 +1,9 @@
 package dev.echo.player.ui
 
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import android.view.HapticFeedbackConstants
 import android.app.Activity
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
@@ -128,6 +132,7 @@ internal fun VinylPlayer(
     Box(Modifier.fillMaxSize()) {
         Smoke(item.mediaId, spin::smoke, Modifier.fillMaxSize())
         Scene(SceneLayer.Player, Modifier.fillMaxSize())
+        WordsScene(Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val radius = minOf(maxHeight * 0.58f, maxWidth * 0.34f)
             val centerX = radius * 0.34f
@@ -136,7 +141,7 @@ internal fun VinylPlayer(
             val textStart = centerX + arcRadius + 36.dp
 
             Clearing(centerX, centerY, arcRadius, reach = 90.dp)
-            val away by animateFloatAsState(if (preview != null) 0.35f else 1f, Motion.smooth(), label = "away")
+            val away by animateFloatAsState(if (spin.held) 0.55f else if (preview != null) 0.35f else 1f, Motion.smooth(), label = "away")
             Box(Modifier.width(centerX + radius).fillMaxHeight()) {
                 Record(
                     angle = spin::angle,
@@ -148,7 +153,7 @@ internal fun VinylPlayer(
                 )
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { readout() }
             }
-            TimeArc(s, preview, onPreview, onSeek, ArcPlace(centerX, centerY, arcRadius, middle = 0f, half = ARC_HALF_DEG)) { shownMs ->
+            TimeArc(s, preview, onPreview, onSeek, ArcPlace(centerX, centerY, arcRadius, middle = 0f, half = ARC_HALF_DEG), RecordGrip(radius, spin)) { shownMs ->
                 val end = ARC_HALF_DEG * PI.toFloat() / 180f
                 val x = centerX + arcRadius * cos(end) - 10.dp
                 ArcTime(shownMs, Modifier.absoluteOffset(x, centerY + arcRadius * sin(end) + 10.dp))
@@ -220,7 +225,7 @@ internal fun VinylUpright(
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val lift by animateFloatAsState(if (wordsOpen) 1f else 0f, Motion.smooth(), label = "lift")
     // While the time is dragged the record, or the words in its place, step back for the big figures.
-    val away by animateFloatAsState(if (preview != null) 0.35f else 1f, Motion.smooth(), label = "away")
+    val away by animateFloatAsState(if (spin.held) 0.55f else if (preview != null) 0.35f else 1f, Motion.smooth(), label = "away")
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = maxWidth
         val place = remember(maxWidth, maxHeight, topInset, bottomInset) {
@@ -232,6 +237,7 @@ internal fun VinylUpright(
 
         Smoke(item.mediaId, spin::smoke, Modifier.fillMaxSize())
         Scene(SceneLayer.Player, Modifier.fillMaxSize())
+        if (lift > 0.01f) WordsScene(Modifier.fillMaxSize().graphicsLayer { alpha = lift.coerceIn(0f, 1f) })
         Clearing(centerX, centerY, place.arcRadius, reach = 72.dp)
         Record(
             angle = spin::angle,
@@ -253,7 +259,8 @@ internal fun VinylUpright(
         ) { readout(!wordsOpen) }
 
         val arc = ArcPlace(centerX, centerY, place.arcRadius, middle = 90f, half = PORTRAIT_ARC_HALF_DEG)
-        TimeArc(s, preview, onPreview, onSeek, arc) { shownMs ->
+        // With the words opened up only the record's edge is left: there the arc is enough.
+        TimeArc(s, preview, onPreview, onSeek, arc, RecordGrip(place.radius, spin).takeIf { !wordsOpen }) { shownMs ->
             // In the corners the arc leaves as it curves away, just under its ends.
             val side = (centerX - place.arcRadius * sin(PORTRAIT_ARC_HALF_DEG * PI.toFloat() / 180f) - 14.dp).coerceAtLeast(12.dp)
             val inner = (centerX - side - 44.dp).coerceAtLeast(0.dp) / (place.arcRadius + 12.dp)
@@ -310,15 +317,29 @@ internal class Spin {
     /** Seconds of smoke. */
     var smoke by mutableFloatStateOf(0f)
     var speed = 0f
+    /** A finger is on the record and turns it. */
+    var held by mutableStateOf(false)
+
+    /** Turned by the finger: [by] degrees in [dt] seconds. */
+    fun turn(by: Float, dt: Float) {
+        angle = (angle + by) % 360f
+        if (dt > 0f) speed += ((by / dt).coerceIn(-FLING, FLING) - speed) * 0.35f
+    }
 
     /** One step of [dt] seconds: the speed eases to where it should be, and the angle follows. */
     fun step(dt: Float, turning: Boolean) {
+        if (held) return
         val target = if (turning) SPIN_SPEED else 0f
         speed += (target - speed) * (dt * SPIN_EASE).coerceAtMost(1f)
-        if (!turning && speed < 0.2f) speed = 0f
+        if (!turning && abs(speed) < 0.2f) speed = 0f
         angle = (angle + speed * dt) % 360f
         // The smoke lives with the music: it slows down with the record.
-        smoke += dt * speed / SPIN_SPEED
+        smoke += dt * speed.coerceIn(-SPIN_SPEED, SPIN_SPEED) / SPIN_SPEED
+    }
+
+    private companion object {
+        /** Let go, the record keeps no more speed than this (degrees a second). */
+        const val FLING = 540f
     }
 }
 
@@ -339,10 +360,10 @@ internal fun frameDue(last: Long, now: Long): Boolean = last == 0L || now - last
 @Composable
 private fun rememberSpin(turning: Boolean): Spin {
     val spin = remember { Spin() }
-    LaunchedEffect(turning) {
+    LaunchedEffect(turning, spin.held) {
         val motion = currentCoroutineContext()[MotionDurationScale]
         var last = 0L
-        while (turning || spin.speed > 0f) {
+        while (!spin.held && (turning || spin.speed != 0f)) {
             if (motion?.scaleFactor == 0f) {
                 spin.speed = 0f
                 snapshotFlow { motion.scaleFactor }.first { it > 0f }
@@ -379,6 +400,28 @@ internal data class ArcPlace(val centerX: Dp, val centerY: Dp, val radius: Dp, v
 internal fun alongArc(at: Offset, move: Offset): Boolean =
     abs(at.x * move.y - at.y * move.x) >= abs(at.x * move.x + at.y * move.y)
 
+/** The record under the finger: [radius] of the disc, [spin] to turn it by. */
+internal class RecordGrip(val radius: Dp, val spin: Spin)
+
+/**
+ * Scrubbing with the record: turned to the right the song goes forward, to the left back. A slow turn
+ * is for finding a word, a fast one for getting across the song.
+ */
+internal object RecordTurn {
+    /** Seconds of the song in one unhurried turn. */
+    const val TURN_SECONDS = 30f
+
+    /** How far the song goes for [degrees] turned at [speed] degrees a second. */
+    fun seconds(degrees: Float, speed: Float): Float =
+        degrees / 360f * TURN_SECONDS * (1f + ((abs(speed) - 200f) / 250f).coerceIn(0f, 3f))
+
+    /** The shorter way from angle [a] to [b], in degrees, clockwise positive. */
+    fun between(a: Float, b: Float): Float {
+        val d = (b - a) % 360f
+        return if (d > 180f) d - 360f else if (d < -180f) d + 360f else d
+    }
+}
+
 /** The colour of the time already played and of the knob. */
 private val ArcInk get() = Ink.Accent
 
@@ -394,6 +437,8 @@ private fun TimeArc(
     onPreview: (Float?) -> Unit,
     onSeek: (Float) -> Unit,
     place: ArcPlace,
+    /** The record inside it, if it can be turned. */
+    record: RecordGrip?,
     times: @Composable BoxScope.(shownMs: Long) -> Unit,
 ) {
     var held by remember { mutableStateOf(false) }
@@ -402,7 +447,15 @@ private fun TimeArc(
     val ready by rememberUpdatedState(s.durationMs > 0)
     val knob by animateFloatAsState(if (held) 10f else 6f, Motion.quick(), label = "knob")
     val thickness by animateFloatAsState(if (held) 5f else 3.5f, Motion.quick(), label = "arc")
-    val shown = preview ?: (s.positionMs.toFloat() / s.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val head = (s.positionMs.toFloat() / s.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val shown = preview ?: head
+    val string = rememberBarString(head, preview, playing = s.isPlaying && !s.isBuffering, glint = true)
+    val line = remember { Path() }
+    // Where the song was when the finger took it.
+    val from = remember { mutableStateOf<Float?>(null) }
+    val length by rememberUpdatedState(s.durationMs / 1000f)
+    val grip by rememberUpdatedState(record)
+    val view = LocalView.current
     val played by rememberUpdatedState(shown)
     Box(
         Modifier
@@ -414,6 +467,21 @@ private fun TimeArc(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val off = abs(hypot(down.position.x - center.x, down.position.y - center.y) - radius)
+                    val disc = grip
+                    if (ready && disc != null && (off > 26.dp.toPx() || abs(degrees(down.position)) > place.half + 5f)) {
+                        turnRecord(
+                            down, center, disc, length,
+                            start = { from.value = played; held = true; played },
+                            show = { show(it) },
+                            tick = { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) },
+                            end = { at ->
+                                if (at != null) seek(at)
+                                show(null)
+                                held = false
+                            },
+                        )
+                        return@awaitEachGesture
+                    }
                     if (!ready || off > 26.dp.toPx() || abs(degrees(down.position)) > place.half + 5f) return@awaitEachGesture
                     val a = (place.middle + arcDegrees(played, place.half)) * PI.toFloat() / 180f
                     val knobAt = Offset(center.x + radius * cos(a), center.y + radius * sin(a))
@@ -435,6 +503,7 @@ private fun TimeArc(
                         }
                     }
                     start.consume()
+                    from.value = played
                     held = true
                     try {
                         var at = arcProgress(degrees(start.position), place.half)
@@ -455,18 +524,72 @@ private fun TimeArc(
         Canvas(Modifier.fillMaxSize()) {
             val r = place.radius.toPx()
             val center = Offset(place.centerX.toPx(), place.centerY.toPx())
-            val from = place.middle + place.half
-            val topLeft = Offset(center.x - r, center.y - r)
-            val box = Size(r * 2, r * 2)
-            val stroke = Stroke(thickness.dp.toPx(), cap = StrokeCap.Round)
-            drawArc(Ink.Text.copy(alpha = 0.2f), from, -2 * place.half, false, topLeft, box, style = stroke)
-            drawArc(ArcInk, from, -shown * 2 * place.half, false, topLeft, box, style = stroke)
-            val a = (place.middle + arcDegrees(shown, place.half)) * PI.toFloat() / 180f
-            drawCircle(ArcInk, knob.dp.toPx(), Offset(center.x + r * cos(a), center.y + r * sin(a)))
+            with(string) {
+                string(
+                    head = shown, length = 2 * place.half * PI.toFloat() / 180f * r, lift = 11f, thickness = thickness, bead = knob,
+                    rest = Ink.Text.copy(alpha = 0.2f), played = ArcInk, from = from.value.takeIf { preview != null }, path = line,
+                ) { x, off ->
+                    val a = (place.middle + arcDegrees(x, place.half)) * PI.toFloat() / 180f
+                    Offset(center.x + (r + off) * cos(a), center.y + (r + off) * sin(a))
+                }
+            }
         }
         times((shown * s.durationMs).toLong())
     }
 }
+
+/**
+ * A finger that came down at [down] and may turn the record. The player is closed by pulling it down, so
+ * only one that goes around the record takes it; one that goes across it is left to the player.
+ */
+private suspend fun AwaitPointerEventScope.turnRecord(
+    down: PointerInputChange, center: Offset, grip: RecordGrip, length: Float,
+    start: () -> Float, show: (Float) -> Unit, tick: () -> Unit, end: (Float?) -> Unit,
+) {
+    val radius = grip.radius.toPx()
+    val reach = (down.position - center).getDistance()
+    // In the very middle a hair's breadth would be half a turn.
+    if (reach > radius || reach < radius * 0.14f) return
+    fun angle(p: Offset) = atan2(p.y - center.y, p.x - center.x) * 180f / PI.toFloat()
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+        if (change == null || change.isConsumed || !change.pressed) return
+        val move = change.position - down.position
+        if (move.getDistance() < viewConfiguration.touchSlop) continue
+        if (!alongArc(down.position - center, move)) return
+        change.consume()
+        break
+    }
+    val from = start()
+    var moved = 0f
+    var last = currentEvent.changes.first { it.id == down.id }
+    var at = from
+    var finished = false
+    grip.spin.held = true
+    try {
+        show(at)
+        finished = drag(down.id) { change ->
+            change.consume()
+            if ((change.position - center).getDistance() >= radius * 0.14f) {
+                val by = RecordTurn.between(angle(last.position), angle(change.position))
+                val dt = (change.uptimeMillis - last.uptimeMillis) / 1000f
+                grip.spin.turn(by, dt)
+                val mark = floor((from * length + moved) / TICK_SECONDS)
+                moved = (moved + RecordTurn.seconds(by, if (dt > 0f) by / dt else 0f)).coerceIn(-from * length, (1f - from) * length)
+                // A tooth of the wheel every few seconds of the song.
+                if (floor((from * length + moved) / TICK_SECONDS) != mark) tick()
+                at = (from + moved / length).coerceIn(0f, 1f)
+                show(at)
+            }
+            last = change
+        }
+    } finally {
+        grip.spin.held = false
+        end(at.takeIf { finished })
+    }
+}
+
+private const val TICK_SECONDS = 5f
 
 /** A small time at an end of the arc. */
 @Composable

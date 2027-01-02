@@ -42,14 +42,13 @@ object LyricsBySound {
     }
 
     /**
-     * Has the words of the track being listened to compared, if it's a sped up or slowed one;
+     * Has the words of the track being listened to compared, if their times may be off (sped up, slowed, a music video);
      * another track cancels that. Starts once the player has enough of the track, so the two don't
      * share a slow connection, and while it plays or its words are open ([shown]).
      */
     suspend fun follow(app: EchoApp, current: Flow<MediaItem?>, player: () -> Player?, shown: () -> Boolean) {
         current.distinctUntilChangedBy { it?.mediaId }.collectLatest { item ->
             val track = item?.let(Media::track) ?: return@collectLatest
-            if (!app.lyrics.comparable(track)) return@collectLatest
             while (true) {
                 val p = player()
                 if (p != null && buffered(p) && (p.isPlaying || shown())) break
